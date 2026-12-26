@@ -1,0 +1,9 @@
+name = "llh-auth-gate"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "YOUR_FIREBASE_PROJECT_ID"
+ALLOWED_ORIGINS = "https://YOUR_PAGES_DOMAIN"
+VAULT_REPO = "YOUR_GITHUB_USERNAME/llh-content-vault"
+VAULT_BRANCH = "letslearn"
