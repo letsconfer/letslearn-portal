@@ -5,6 +5,16 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/api/app/home",
+        "destination": "https://llh-auth-gate.learnaiwithvs.workers.dev/api/app/home"
+      },
+      {
+        "source": "/content",
+        "destination": "https://llh-auth-gate.learnaiwithvs.workers.dev/content"
+      }
     ]
   }
 }
