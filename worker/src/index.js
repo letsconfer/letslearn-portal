@@ -1,6 +1,15 @@
 const GOOGLE_JWKS_URL =
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
+const ALLOWED_VAULT_FOLDERS = new Set([
+  "main",
+  "global",
+  "ielts",
+  "french",
+  "images",
+  "github"
+]);
+
 let jwksCache = { keys: null, expiresAt: 0 };
 
 export default {
@@ -43,9 +52,7 @@ export default {
     }
 
     if (url.pathname === "/api/app/home") {
-      const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
-      const token = extractBearerOrCookieToken(request, cookieName);
-      const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+      const verified = await requireAuthenticatedRequest(request, env);
       if (!verified) {
         return new Response("Unauthorized", {
           status: 401,
@@ -53,16 +60,15 @@ export default {
         });
       }
 
-      const html = await fetchVaultFile(env, "content-source/main/home.html");
-
-      if (!html) {
+      const htmlBytes = await fetchVaultFile(env, "content-source/main/home.html");
+      if (!htmlBytes) {
         return new Response("Not Found", {
           status: 404,
           headers: buildCorsHeaders(origin, allowedOrigins)
         });
       }
 
-      return new Response(html, {
+      return new Response(htmlBytes, {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
@@ -72,10 +78,12 @@ export default {
       });
     }
 
+    if (url.pathname.startsWith("/api/app/")) {
+      return resolveVaultAsset(request, url, env, origin, allowedOrigins);
+    }
+
     if (url.pathname === "/content") {
-      const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
-      const token = extractBearerOrCookieToken(request, cookieName);
-      const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+      const verified = await requireAuthenticatedRequest(request, env);
       if (!verified) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
@@ -124,6 +132,93 @@ export default {
     });
   }
 };
+
+async function requireAuthenticatedRequest(request, env) {
+  const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
+  const token = extractBearerOrCookieToken(request, cookieName);
+  return verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+}
+
+function isSafeRelativeAsset(assetPath) {
+  if (!assetPath || typeof assetPath !== "string") return false;
+  if (assetPath.startsWith("/") || assetPath.includes("\\")) return false;
+  const parts = assetPath.split("/");
+  return parts.every((p) => p && p !== "." && p !== "..");
+}
+
+function deriveCurrentFolder(request, url) {
+  const appMatch = url.pathname.match(/^\/api\/app\/([^/]+)(?:\/.*)?$/);
+  if (appMatch) {
+    const seg = appMatch[1].toLowerCase();
+    if (seg === "home") return "content-source/main";
+    if (ALLOWED_VAULT_FOLDERS.has(seg)) return `content-source/${seg}`;
+  }
+
+  const referer = request.headers.get("Referer");
+  if (referer) {
+    try {
+      const refUrl = new URL(referer);
+      const refMatch = refUrl.pathname.match(/^\/api\/app\/([^/]+)(?:\/.*)?$/);
+      if (refMatch) {
+        const seg = refMatch[1].toLowerCase();
+        if (seg === "home") return "content-source/main";
+        if (ALLOWED_VAULT_FOLDERS.has(seg)) return `content-source/${seg}`;
+      }
+    } catch (_err) {
+      // Ignore malformed Referer
+    }
+  }
+
+  return "content-source/main";
+}
+
+async function resolveVaultAsset(request, url, env, origin, allowedOrigins) {
+  const verified = await requireAuthenticatedRequest(request, env);
+  if (!verified) {
+    return new Response("Unauthorized", {
+      status: 401,
+      headers: buildCorsHeaders(origin, allowedOrigins)
+    });
+  }
+
+  const rawAsset = url.pathname.replace(/^\/api\/app\//, "");
+  if (!isSafeRelativeAsset(rawAsset)) {
+    return new Response("Invalid asset path", {
+      status: 400,
+      headers: buildCorsHeaders(origin, allowedOrigins)
+    });
+  }
+
+  const currentFolder = deriveCurrentFolder(request, url);
+  const candidates = [
+    `${currentFolder}/${rawAsset}`,
+    `content-source/global/${rawAsset}`,
+    `content-source/images/${rawAsset}`,
+    `content-source/main/${rawAsset}`
+  ];
+  const uniqueCandidates = [...new Set(candidates)];
+
+  for (const vaultPath of uniqueCandidates) {
+    if (!isSafeVaultPath(vaultPath)) continue;
+    const bytes = await fetchVaultFile(env, vaultPath);
+    if (!bytes) continue;
+
+    return new Response(bytes, {
+      status: 200,
+      headers: {
+        "Content-Type": guessContentType(vaultPath),
+        "Cache-Control": "private, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        ...buildCorsHeaders(origin, allowedOrigins)
+      }
+    });
+  }
+
+  return new Response("Not Found", {
+    status: 404,
+    headers: buildCorsHeaders(origin, allowedOrigins)
+  });
+}
 
 async function handleSessionLogin(request, env, origin, allowedOrigins) {
   let body = null;
@@ -211,13 +306,22 @@ function isSafeVaultPath(path) {
 }
 
 function guessContentType(path) {
-  if (path.endsWith(".html")) return "text/html; charset=utf-8";
-  if (path.endsWith(".css")) return "text/css; charset=utf-8";
-  if (path.endsWith(".js")) return "application/javascript; charset=utf-8";
-  if (path.endsWith(".json")) return "application/json; charset=utf-8";
-  if (path.endsWith(".mp3")) return "audio/mpeg";
-  if (path.endsWith(".pdf")) return "application/pdf";
-  return "text/plain; charset=utf-8";
+  const lower = path.toLowerCase();
+  if (lower.endsWith(".html")) return "text/html; charset=utf-8";
+  if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+  if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+  if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".ico")) return "image/x-icon";
+  if (lower.endsWith(".woff2")) return "font/woff2";
+  if (lower.endsWith(".woff")) return "font/woff";
+  if (lower.endsWith(".mp3")) return "audio/mpeg";
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  return "application/octet-stream";
 }
 
 async function fetchVaultFile(env, filePath) {
@@ -236,7 +340,7 @@ async function fetchVaultFile(env, filePath) {
     }
   });
   if (!res.ok) return null;
-  return res.text();
+  return res.arrayBuffer();
 }
 
 async function getGoogleJwks() {
