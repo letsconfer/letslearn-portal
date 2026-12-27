@@ -8,7 +8,11 @@ import {
   browserLocalPersistence
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js';
 
-// Public Firebase Web App configuration (safe for client-side auth; real gating happens in Cloudflare Worker)
+export const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
+export const WORKER_HOME_URL = `${WORKER_ORIGIN}/api/app/home`;
+export const WORKER_SESSION_URL = `${WORKER_ORIGIN}/api/session`;
+
+// Populate with your live Firebase Web App config in production
 const firebaseConfig = {
   apiKey: 'AIzaSyAUfovOpM6R51Ij_xNJFSKhcuDbTlh88bI',
   authDomain: 'explorenewtongues.firebaseapp.com',
@@ -25,16 +29,35 @@ let persistenceReady = null;
 
 export async function ensureAuthPersistence() {
   if (!persistenceReady) {
-    persistenceReady = setPersistence(auth, browserLocalPersistence).catch(() => {});
+    persistenceReady = setPersistence(auth, browserLocalPersistence).catch((err) => {
+      console.warn('Auth persistence fallback:', err);
+    });
   }
   return persistenceReady;
+}
+
+export async function establishWorkerSession(idToken) {
+  const response = await fetch(WORKER_SESSION_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ idToken })
+  });
+
+  if (!response.ok) {
+    const details = await response.text().catch(() => '');
+    throw new Error(`Session verification failed (${response.status})${details ? `: ${details}` : ''}`);
+  }
+
+  return response;
 }
 
 export async function signInWithCredentials(email, password) {
   await ensureAuthPersistence();
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
   const idToken = await credential.user.getIdToken(true);
-  return { user: credential.user, idToken };
+  await establishWorkerSession(idToken);
+  return { user: credential.user, idToken, redirectTo: WORKER_HOME_URL };
 }
 
 export async function getCurrentIdToken(forceRefresh = false) {
@@ -43,7 +66,7 @@ export async function getCurrentIdToken(forceRefresh = false) {
   return user.getIdToken(forceRefresh);
 }
 
-export function notifyHostAuthSuccess(redirectTo = '/api/app/home') {
+export function notifyHostAuthSuccess(redirectTo = WORKER_HOME_URL) {
   if (window.parent && window.parent !== window) {
     window.parent.postMessage(
       { type: 'AUTH_SUCCESS', redirectTo },
