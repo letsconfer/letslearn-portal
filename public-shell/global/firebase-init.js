@@ -10,12 +10,12 @@ import {
 
 // Public Firebase Web App configuration (safe for client-side auth; real gating happens in Cloudflare Worker)
 const firebaseConfig = {
-  apiKey: 'YOUR_FIREBASE_API_KEY',
-  authDomain: 'YOUR_PROJECT_ID.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT_ID.firebasestorage.app',
-  messagingSenderId: 'YOUR_MESSAGING_SENDER_ID',
-  appId: 'YOUR_FIREBASE_APP_ID'
+  apiKey: 'AIzaSyAUfovOpM6R51Ij_xNJFSKhcuDbTlh88bI',
+  authDomain: 'explorenewtongues.firebaseapp.com',
+  projectId: 'explorenewtongues',
+  storageBucket: 'explorenewtongues.firebasestorage.app',
+  messagingSenderId: '470313903400',
+  appId: '1:470313903400:web:b608497f10de02355ddc1d'
 };
 
 export const firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
