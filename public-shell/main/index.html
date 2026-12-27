@@ -128,7 +128,11 @@
   </dialog>
 
   <script type="module">
-    import { signInWithCredentials, notifyHostAuthSuccess } from '../global/firebase-init.js';
+    import {
+      signInWithCredentials,
+      notifyHostAuthSuccess,
+      WORKER_HOME_URL
+    } from '../global/firebase-init.js';
 
     const dialog = document.getElementById('loginDialog');
     const shell = document.getElementById('pageShell');
@@ -142,6 +146,7 @@
     function openLogin(event) {
       if (event) event.preventDefault();
       errorEl.style.display = 'none';
+      errorEl.textContent = '';
       shell.inert = true;
       shell.setAttribute('aria-hidden', 'true');
       document.body.classList.add('auth-locked');
@@ -174,17 +179,29 @@
       event.preventDefault();
     });
 
+    window.addEventListener('message', (event) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data && event.data.type === 'AUTH_SUCCESS') {
+        const target = event.data.redirectTo || WORKER_HOME_URL;
+        if (target.startsWith('https://llh-auth-gate.learnaiwithvs.workers.dev/')) {
+          closeLogin();
+          window.location.replace(target);
+        }
+      }
+    });
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorEl.style.display = 'none';
+      errorEl.textContent = '';
       submitBtn.disabled = true;
       submitBtn.textContent = 'Signing in...';
 
       try {
-        await signInWithCredentials(emailInput.value, passwordInput.value);
-        notifyHostAuthSuccess('/api/app/home');
+        const { redirectTo } = await signInWithCredentials(emailInput.value, passwordInput.value);
+        notifyHostAuthSuccess(redirectTo);
         closeLogin();
-        window.location.href = '/api/app/home';
+        window.location.replace(redirectTo);
       } catch (err) {
         errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
         errorEl.style.display = 'block';
