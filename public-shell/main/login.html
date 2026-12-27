@@ -3,151 +3,130 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
-  <link rel="stylesheet" href="../global/index-styles.css" />
+  <title>Sign In</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: #ffffff;
+      color: #1c1d21;
+    }
+    h1 { margin: 0 0 6px; font-size: 1.25rem; }
+    p { margin: 0 0 18px; color: #525660; font-size: 0.92rem; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    button {
+      width: 100%;
+      padding: 11px 14px;
+      border: 0;
+      border-radius: 8px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { background: #1e40af; }
+    button:disabled { opacity: 0.65; cursor: not-allowed; }
+    #status {
+      margin-top: 12px;
+      min-height: 1.2em;
+      font-size: 0.88rem;
+      color: #b91c1c;
+      white-space: pre-wrap;
+    }
+  </style>
 </head>
 <body>
-  <div class="page-shell" id="pageShell">
-    <header class="portal-topbar">
-      <div class="portal-topbar-inner">
-        <a class="portal-brand-link" href="./index.html">
-          <img class="portal-brand-logo" src="../images/logo.png" alt="Language Learning Hub logo" />
-          <span class="portal-brand-text">Language Learning Hub</span>
-        </a>
-        <button class="btn-signin" type="button" data-open-login>Sign In</button>
-      </div>
-    </header>
+  <h1>Sign In</h1>
+  <p>Enter your email and password to unlock your study portal.</p>
 
-    <main class="portal-main-column">
-      <div class="portal-workspace">
-        <section class="hero">
-          <h1>Structured Exam Preparation for IELTS, French &amp; TCF/TEF</h1>
-          <p>
-            A calm, focused study space designed to take learners from core fundamentals to exam-day
-            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
-          </p>
-        </section>
+  <form id="loginForm">
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" required />
 
-        <section class="track-section" aria-labelledby="ielts-heading">
-          <div class="track-copy">
-            <h2 id="ielts-heading">IELTS Preparation</h2>
-            <p>
-              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
-              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
-              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
-              response.
-            </p>
-            <p>
-              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
-              and audio drills tailored for both Academic and General Training candidates.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
-          </div>
-        </section>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required />
 
-        <section class="track-section reverse" aria-labelledby="french-heading">
-          <div class="track-copy">
-            <h2 id="french-heading">French Language Track</h2>
-            <p>
-              Progress step by step from foundational grammar and everyday sentence patterns to natural
-              comprehension and expression. Explanations are paced for clarity so learners understand why
-              structures work rather than memorizing isolated phrases.
-            </p>
-            <p>
-              Registered students gain access to structured masterclass notes, pronunciation audio, and
-              progressive reading material built to reinforce retention over time.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/french.png" alt="French language learning illustration" />
-          </div>
-        </section>
+    <button id="submitBtn" type="submit">Sign In</button>
+  </form>
 
-        <section class="track-section" aria-labelledby="tcf-heading">
-          <div class="track-copy">
-            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
-            <p>
-              Bridge core French skills directly into the pacing, question formats, and high-frequency
-              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
-              inference, and structured written and spoken responses.
-            </p>
-            <p>
-              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
-              plan in one place.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
-          </div>
-        </section>
-      </div>
-    </main>
+  <div id="status" role="status" aria-live="polite"></div>
 
-    <footer class="hub-sticky-footer-inner">
-      &copy; 2026 Language Learning Hub. All rights reserved. &nbsp;|&nbsp;
-      <a href="#top" data-open-login>Sign In</a>
-    </footer>
-  </div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js";
+    import {
+      getAuth,
+      signInWithEmailAndPassword
+    } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
 
-  <dialog id="loginDialog" aria-label="Sign In">
-    <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
-    <iframe id="loginFrame" src="about:blank" title="Sign In"></iframe>
-  </dialog>
+    const WORKER_ORIGIN = "https://llh-auth-gate.learnaiwithvs.workers.dev";
 
-  <script>
-    (function () {
-      const dialog = document.getElementById('loginDialog');
-      const frame = document.getElementById('loginFrame');
-      const shell = document.getElementById('pageShell');
-      const closeBtn = document.getElementById('closeLoginBtn');
-      const LOGIN_SRC = './login.html';
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_REAL_FIREBASE_WEB_API_KEY",
+      authDomain: "explorenewtongues.firebaseapp.com",
+      projectId: "explorenewtongues",
+      storageBucket: "explorenewtongues.firebasestorage.app",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
 
-      function openLogin(event) {
-        if (event) event.preventDefault();
-        if (frame.getAttribute('src') !== LOGIN_SRC) {
-          frame.src = LOGIN_SRC;
+    const app = initializeApp(FIREBASE_CONFIG);
+    const auth = getAuth(app);
+
+    const form = document.getElementById("loginForm");
+    const emailEl = document.getElementById("email");
+    const passwordEl = document.getElementById("password");
+    const submitBtn = document.getElementById("submitBtn");
+    const statusEl = document.getElementById("status");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      statusEl.textContent = "Signing in...";
+
+      try {
+        const cred = await signInWithEmailAndPassword(
+          auth,
+          emailEl.value.trim(),
+          passwordEl.value
+        );
+        const idToken = await cred.user.getIdToken(true);
+
+        const res = await fetch(`${WORKER_ORIGIN}/api/session`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ idToken })
+        });
+
+        if (!res.ok) {
+          throw new Error(`Session exchange failed (${res.status})`);
         }
-        shell.inert = true;
-        shell.setAttribute('aria-hidden', 'true');
-        document.body.classList.add('auth-locked');
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
+
+        const redirectTo = `${WORKER_ORIGIN}/api/app/home`;
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(
+            { type: "AUTH_SUCCESS", redirectTo },
+            window.location.origin
+          );
         } else {
-          dialog.setAttribute('open', '');
+          window.location.href = redirectTo;
         }
+      } catch (err) {
+        statusEl.textContent = err && err.message ? err.message : "Sign-in failed.";
+        submitBtn.disabled = false;
       }
-
-      function closeLogin() {
-        if (typeof dialog.close === 'function' && dialog.open) {
-          dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-        }
-        shell.inert = false;
-        shell.removeAttribute('aria-hidden');
-        document.body.classList.remove('auth-locked');
-      }
-
-      document.querySelectorAll('[data-open-login]').forEach((el) => {
-        el.addEventListener('click', openLogin);
-      });
-
-      closeBtn.addEventListener('click', closeLogin);
-
-      dialog.addEventListener('cancel', (event) => {
-        event.preventDefault();
-      });
-
-      window.addEventListener('message', (event) => {
-        if (event.origin !== window.location.origin) return;
-        if (event.data && event.data.type === 'AUTH_SUCCESS') {
-          closeLogin();
-          window.location.href = event.data.redirectTo || '/api/app/home';
-        }
-      });
-    })();
+    });
   </script>
 </body>
 </html>
