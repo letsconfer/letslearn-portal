@@ -1,3 +1,8 @@
+const GOOGLE_JWKS_URL =
+  "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
+
+let jwksCache = { keys: null, expiresAt: 0 };
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -14,16 +19,46 @@ export default {
       });
     }
 
+    if (url.pathname === "/health") {
+      return new Response("ok", {
+        status: 200,
+        headers: buildCorsHeaders(origin, allowedOrigins)
+      });
+    }
+
+    if (url.pathname === "/api/session" && request.method === "POST") {
+      return handleSessionLogin(request, env, origin, allowedOrigins);
+    }
+
+    if (url.pathname === "/api/session/logout" && request.method === "POST") {
+      const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": `${cookieName}=; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=0`,
+          ...buildCorsHeaders(origin, allowedOrigins)
+        }
+      });
+    }
+
     if (url.pathname === "/api/app/home") {
-      const token = extractBearerOrCookieToken(request, env.SESSION_COOKIE_NAME || "llh_session");
+      const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
+      const token = extractBearerOrCookieToken(request, cookieName);
       const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
       if (!verified) {
-        return new Response("Unauthorized", { status: 401 });
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: buildCorsHeaders(origin, allowedOrigins)
+        });
       }
 
       const html = await fetchVaultFile(env, "portal/home.html");
       if (!html) {
-        return new Response("Not Found", { status: 404 });
+        return new Response("Not Found", {
+          status: 404,
+          headers: buildCorsHeaders(origin, allowedOrigins)
+        });
       }
 
       return new Response(html, {
@@ -37,8 +72,8 @@ export default {
     }
 
     if (url.pathname === "/content") {
-      const authHeader = request.headers.get("Authorization") || "";
-      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
+      const token = extractBearerOrCookieToken(request, cookieName);
       const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
       if (!verified) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
@@ -82,14 +117,64 @@ export default {
       });
     }
 
-    return new Response("Not Found", { status: 404 });
+    return new Response("Not Found", {
+      status: 404,
+      headers: buildCorsHeaders(origin, allowedOrigins)
+    });
   }
 };
+
+async function handleSessionLogin(request, env, origin, allowedOrigins) {
+  let body = null;
+  try {
+    body = await request.json();
+  } catch (_err) {
+    return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
+      status: 400,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        ...buildCorsHeaders(origin, allowedOrigins)
+      }
+    });
+  }
+
+  const idToken = body && typeof body.idToken === "string" ? body.idToken.trim() : "";
+  const verified = await verifyFirebaseIdToken(idToken, env.FIREBASE_PROJECT_ID);
+  if (!verified) {
+    return new Response(JSON.stringify({ error: "Unauthorized" }), {
+      status: 401,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        ...buildCorsHeaders(origin, allowedOrigins)
+      }
+    });
+  }
+
+  const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
+  const maxAge = Math.max(60, Math.min(3600, Number(verified.exp) - Math.floor(Date.now() / 1000)));
+  const cookie = `${cookieName}=${encodeURIComponent(idToken)}; Path=/; HttpOnly; Secure; SameSite=None; Max-Age=${maxAge}`;
+
+  return new Response(
+    JSON.stringify({
+      ok: true,
+      uid: verified.sub,
+      email: verified.email || null
+    }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": cookie,
+        ...buildCorsHeaders(origin, allowedOrigins)
+      }
+    }
+  );
+}
 
 function buildCorsHeaders(origin, allowedOrigins) {
   const headers = {
     "Vary": "Origin",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
     "Access-Control-Allow-Credentials": "true"
   };
@@ -140,7 +225,8 @@ async function fetchVaultFile(env, filePath) {
   const token = env.GITHUB_VAULT_TOKEN;
   if (!repo || !token) return null;
 
-  const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodeURIComponent(filePath).replace(/%2F/g, "/")}?ref=${encodeURIComponent(branch)}`;
+  const encodedPath = encodeURIComponent(filePath).replace(/%2F/g, "/");
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodedPath}?ref=${encodeURIComponent(branch)}`;
   const res = await fetch(apiUrl, {
     headers: {
       "Authorization": `Bearer ${token}`,
@@ -152,26 +238,102 @@ async function fetchVaultFile(env, filePath) {
   return res.text();
 }
 
-// Structural JWT claim check; wire Google JWKS signature verification before production launch.
+async function getGoogleJwks() {
+  const now = Date.now();
+  if (jwksCache.keys && jwksCache.expiresAt > now) {
+    return jwksCache.keys;
+  }
+
+  const res = await fetch(GOOGLE_JWKS_URL, {
+    headers: { "Accept": "application/json" }
+  });
+  if (!res.ok) {
+    throw new Error(`JWKS fetch failed: ${res.status}`);
+  }
+
+  const cacheControl = res.headers.get("Cache-Control") || "";
+  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
+  const ttlSec = maxAgeMatch ? Math.max(60, Math.min(21600, Number(maxAgeMatch[1]))) : 900;
+
+  const data = await res.json();
+  const keys = Array.isArray(data.keys) ? data.keys : [];
+  jwksCache = { keys, expiresAt: now + ttlSec * 1000 };
+  return keys;
+}
+
 async function verifyFirebaseIdToken(token, projectId) {
   if (!token || !projectId) return null;
-  const segments = token.split(".");
-  if (segments.length !== 3) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3) return null;
+
+  const [encodedHeader, encodedPayload, encodedSignature] = parts;
+
+  let header;
+  let payload;
+  try {
+    header = JSON.parse(base64UrlDecodeToString(encodedHeader));
+    payload = JSON.parse(base64UrlDecodeToString(encodedPayload));
+  } catch (_err) {
+    return null;
+  }
+
+  if (header.alg !== "RS256" || !header.kid) return null;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.aud !== projectId) return null;
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+  if (typeof payload.sub !== "string" || !payload.sub.trim()) return null;
+  if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+  if (typeof payload.iat !== "number" || payload.iat > nowSec + 300) return null;
+  if (payload.auth_time && typeof payload.auth_time === "number" && payload.auth_time > nowSec + 300) {
+    return null;
+  }
 
   try {
-    const payload = JSON.parse(base64UrlDecode(segments[1]));
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (payload.aud !== projectId) return null;
-    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
-    if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
-    if (!payload.sub) return null;
+    const keys = await getGoogleJwks();
+    const jwk = keys.find((k) => k.kid === header.kid && k.kty === "RSA");
+    if (!jwk) return null;
+
+    const cryptoKey = await crypto.subtle.importKey(
+      "jwk",
+      jwk,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+      false,
+      ["verify"]
+    );
+
+    const signingInput = new TextEncoder().encode(`${encodedHeader}.${encodedPayload}`);
+    const signatureBytes = base64UrlDecodeToBytes(encodedSignature);
+
+    const valid = await crypto.subtle.verify(
+      "RSASSA-PKCS1-v1_5",
+      cryptoKey,
+      signatureBytes,
+      signingInput
+    );
+    if (!valid) return null;
+
     return payload;
   } catch (_err) {
     return null;
   }
 }
 
-function base64UrlDecode(input) {
-  const padded = input.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(input.length / 4) * 4, "=");
-  return atob(padded);
+function base64UrlToBase64(input) {
+  const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
+  const padLen = (4 - (normalized.length % 4)) % 4;
+  return normalized + "=".repeat(padLen);
+}
+
+function base64UrlDecodeToString(input) {
+  return atob(base64UrlToBase64(input));
+}
+
+function base64UrlDecodeToBytes(input) {
+  const binary = atob(base64UrlToBase64(input));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
 }
