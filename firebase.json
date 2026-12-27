@@ -6,14 +6,21 @@
       "**/.*",
       "**/node_modules/**"
     ],
-    "rewrites": [
+    "redirects": [
       {
-        "source": "/api/app/home",
-        "destination": "https://llh-auth-gate.learnaiwithvs.workers.dev/api/app/home"
+        "source": "/",
+        "destination": "/main/index.html",
+        "type": 302
       },
       {
-        "source": "/content",
-        "destination": "https://llh-auth-gate.learnaiwithvs.workers.dev/content"
+        "source": "/index.html",
+        "destination": "/main/index.html",
+        "type": 302
+      },
+      {
+        "source": "/login.html",
+        "destination": "/main/login.html",
+        "type": 302
       }
     ]
   }
