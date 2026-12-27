@@ -93,61 +93,106 @@
 
   <dialog id="loginDialog" aria-label="Sign In">
     <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
-    <iframe id="loginFrame" src="about:blank" title="Sign In"></iframe>
+    <div style="padding: 28px 24px 24px;">
+      <h2 style="margin-top: 0;">Sign In</h2>
+      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
+        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
+      </p>
+      <form id="loginForm" style="display: grid; gap: 12px;">
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Email
+          <input
+            id="loginEmail"
+            type="email"
+            required
+            autocomplete="email"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Password
+          <input
+            id="loginPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
+        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
+          Sign In
+        </button>
+      </form>
+    </div>
   </dialog>
 
-  <script>
-    (function () {
-      const dialog = document.getElementById('loginDialog');
-      const frame = document.getElementById('loginFrame');
-      const shell = document.getElementById('pageShell');
-      const closeBtn = document.getElementById('closeLoginBtn');
-      const LOGIN_SRC = './login.html';
+  <script type="module">
+    import { signInWithCredentials, notifyHostAuthSuccess } from '../global/firebase-init.js';
 
-      function openLogin(event) {
-        if (event) event.preventDefault();
-        if (frame.getAttribute('src') !== LOGIN_SRC) {
-          frame.src = LOGIN_SRC;
-        }
-        shell.inert = true;
-        shell.setAttribute('aria-hidden', 'true');
-        document.body.classList.add('auth-locked');
-        if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
-        } else {
-          dialog.setAttribute('open', '');
-        }
+    const dialog = document.getElementById('loginDialog');
+    const shell = document.getElementById('pageShell');
+    const closeBtn = document.getElementById('closeLoginBtn');
+    const form = document.getElementById('loginForm');
+    const emailInput = document.getElementById('loginEmail');
+    const passwordInput = document.getElementById('loginPassword');
+    const errorEl = document.getElementById('loginError');
+    const submitBtn = document.getElementById('loginSubmitBtn');
+
+    function openLogin(event) {
+      if (event) event.preventDefault();
+      errorEl.style.display = 'none';
+      shell.inert = true;
+      shell.setAttribute('aria-hidden', 'true');
+      document.body.classList.add('auth-locked');
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
       }
+      emailInput.focus();
+    }
 
-      function closeLogin() {
-        if (typeof dialog.close === 'function' && dialog.open) {
-          dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-        }
-        shell.inert = false;
-        shell.removeAttribute('aria-hidden');
-        document.body.classList.remove('auth-locked');
+    function closeLogin() {
+      if (typeof dialog.close === 'function' && dialog.open) {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
       }
+      shell.inert = false;
+      shell.removeAttribute('aria-hidden');
+      document.body.classList.remove('auth-locked');
+    }
 
-      document.querySelectorAll('[data-open-login]').forEach((el) => {
-        el.addEventListener('click', openLogin);
-      });
+    document.querySelectorAll('[data-open-login]').forEach((el) => {
+      el.addEventListener('click', openLogin);
+    });
 
-      closeBtn.addEventListener('click', closeLogin);
+    closeBtn.addEventListener('click', closeLogin);
 
-      dialog.addEventListener('cancel', (event) => {
-        event.preventDefault();
-      });
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+    });
 
-      window.addEventListener('message', (event) => {
-        if (event.origin !== window.location.origin) return;
-        if (event.data && event.data.type === 'AUTH_SUCCESS') {
-          closeLogin();
-          window.location.href = event.data.redirectTo || '/api/app/home';
-        }
-      });
-    })();
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in...';
+
+      try {
+        await signInWithCredentials(emailInput.value, passwordInput.value);
+        notifyHostAuthSuccess('/api/app/home');
+        closeLogin();
+        window.location.href = '/api/app/home';
+      } catch (err) {
+        errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
+        errorEl.style.display = 'block';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In';
+      }
+    });
   </script>
 </body>
 </html>
