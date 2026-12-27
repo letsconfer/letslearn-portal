@@ -11,18 +11,20 @@
   <script>
     const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
 
-    function resolveWorkerAssetUrl(rawUrl) {
-      const cleaned = rawUrl.replace(/^\.\//, "");
-      if (cleaned.startsWith("../global/")) {
-        return `/global/${cleaned.slice("../global/".length)}`;
+    function resolveAssetUrl(rawUrl) {
+      if (!rawUrl || /^(https?:|data:|mailto:|#)/i.test(rawUrl)) {
+        return rawUrl;
       }
-      if (cleaned.startsWith("../images/")) {
-        return `/images/${cleaned.slice("../images/".length)}`;
+
+      // Normalize leading slashes and ./ or ../ prefixes
+      const normalized = rawUrl.replace(/^(\.\/|\.\.\/|\/)+/, "");
+
+      // Global JS/CSS and images live on Firebase Hosting (public-shell/)
+      if (normalized.startsWith("global/") || normalized.startsWith("images/")) {
+        return `/${normalized}`;
       }
-      if (cleaned.startsWith("global/") || cleaned.startsWith("images/")) {
-        return `/${cleaned}`;
-      }
-      return `${WORKER_BASE}/api/app/${cleaned}`;
+
+      return `${WORKER_BASE}/api/app/${normalized}`;
     }
 
     async function loadGatedView(route = "home") {
@@ -47,8 +49,8 @@
       doc.querySelectorAll("[src], [href]").forEach((el) => {
         const attr = el.hasAttribute("src") ? "src" : "href";
         const val = el.getAttribute(attr);
-        if (!val || /^(https?:|data:|mailto:|#|\/)/i.test(val)) return;
-        el.setAttribute(attr, resolveWorkerAssetUrl(val));
+        if (!val || /^(https?:|data:|mailto:|#)/i.test(val)) return;
+        el.setAttribute(attr, resolveAssetUrl(val));
       });
 
       const host = document.getElementById("app-shell");
@@ -63,7 +65,7 @@
           s.setAttribute(attr.name, attr.value);
         }
         if (oldScript.src) {
-          s.src = resolveWorkerAssetUrl(oldScript.getAttribute("src"));
+          s.src = resolveAssetUrl(oldScript.getAttribute("src"));
           s.async = false;
           await new Promise((resolve) => {
             s.onload = resolve;
