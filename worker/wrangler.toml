@@ -1,9 +1,9 @@
 name = "llh-auth-gate"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2026-12-27"
 
 [vars]
-FIREBASE_PROJECT_ID = "letslearnviki"
-ALLOWED_ORIGINS = "https://letslearnviki.web.app"
+FIREBASE_PROJECT_ID = "explorenewtongues"
+ALLOWED_ORIGINS = ALLOWED_ORIGINS": "https://explorenewtongues.web.app, https://explorenewtongues.firebaseapp.com"
 VAULT_REPO = "letsconfer/llh-content-vault"
 VAULT_BRANCH = "letslearn"
