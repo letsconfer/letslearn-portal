@@ -53,7 +53,8 @@ export default {
         });
       }
 
-      const html = await fetchVaultFile(env, "portal/home.html");
+      const html = await fetchVaultFile(env, "content-source/main/home.html");
+
       if (!html) {
         return new Response("Not Found", {
           status: 404,
