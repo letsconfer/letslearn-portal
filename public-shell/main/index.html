@@ -1,0 +1,45 @@
+<main id="app-shell">Loading...</main>
+<script>
+  const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
+
+  async function loadGatedView(route = "home") {
+    const res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
+      credentials: "include",
+      cache: "no-store"
+    });
+
+    if (res.status === 401) {
+      window.location.replace("/login.html");
+      return;
+    }
+
+    if (!res.ok) {
+      document.getElementById("app-shell").textContent = `Failed to load (${res.status})`;
+      return;
+    }
+
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+
+    // Rewrite relative asset URLs inside the fetched HTML to the Worker before mounting
+    doc.querySelectorAll("[src], [href]").forEach((el) => {
+      const attr = el.hasAttribute("src") ? "src" : "href";
+      const val = el.getAttribute(attr);
+      if (!val || /^(https?:|data:|mailto:|#|\/)/i.test(val)) return;
+      el.setAttribute(attr, `${WORKER_BASE}/api/app/${val.replace(/^\.\//, "")}`);
+    });
+
+    const host = document.getElementById("app-shell");
+    host.replaceChildren(...doc.body.childNodes);
+
+    // Re-run external scripts in order so module/helper JS executes
+    for (const oldScript of doc.querySelectorAll("script[src]")) {
+      const s = document.createElement("script");
+      s.src = oldScript.src;
+      s.defer = true;
+      host.appendChild(s);
+    }
+  }
+
+  loadGatedView("home");
+</script>
