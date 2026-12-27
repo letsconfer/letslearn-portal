@@ -73,6 +73,27 @@
     const errorEl = document.getElementById('loginError');
     const submitBtn = document.getElementById('loginSubmitBtn');
 
+    function normalizeRedirectTarget(rawTarget) {
+      if (!rawTarget || typeof rawTarget !== 'string') {
+        return '/main/index.html';
+      }
+      if (rawTarget === '/login.html' || rawTarget === '/main/login.html') {
+        return '/main/index.html';
+      }
+      if (rawTarget.startsWith('http://') || rawTarget.startsWith('https://')) {
+        try {
+          const parsed = new URL(rawTarget);
+          if (parsed.origin !== window.location.origin) {
+            return '/main/index.html';
+          }
+          return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+        } catch {
+          return '/main/index.html';
+        }
+      }
+      return rawTarget.startsWith('/') ? rawTarget : `/main/${rawTarget}`;
+    }
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       errorEl.style.display = 'none';
@@ -82,8 +103,9 @@
 
       try {
         const { redirectTo } = await signInWithCredentials(emailInput.value, passwordInput.value);
-        notifyHostAuthSuccess(redirectTo);
-        window.location.replace(redirectTo);
+        const safeTarget = normalizeRedirectTarget(redirectTo);
+        notifyHostAuthSuccess(safeTarget);
+        window.location.replace(safeTarget);
       } catch (err) {
         errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
         errorEl.style.display = 'block';
