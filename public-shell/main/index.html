@@ -11,19 +11,13 @@
   <script>
     const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
 
-    function resolveAssetUrl(rawUrl) {
+    function resolveWorkerAssetUrl(rawUrl) {
       if (!rawUrl || /^(https?:|data:|mailto:|#)/i.test(rawUrl)) {
         return rawUrl;
       }
 
-      // Normalize leading slashes and ./ or ../ prefixes
+      // Normalize leading slashes and ./ or ../ prefixes so there is never a double slash //
       const normalized = rawUrl.replace(/^(\.\/|\.\.\/|\/)+/, "");
-
-      // Global JS/CSS and images live on Firebase Hosting (public-shell/)
-      if (normalized.startsWith("global/") || normalized.startsWith("images/")) {
-        return `/${normalized}`;
-      }
-
       return `${WORKER_BASE}/api/app/${normalized}`;
     }
 
@@ -50,7 +44,7 @@
         const attr = el.hasAttribute("src") ? "src" : "href";
         const val = el.getAttribute(attr);
         if (!val || /^(https?:|data:|mailto:|#)/i.test(val)) return;
-        el.setAttribute(attr, resolveAssetUrl(val));
+        el.setAttribute(attr, resolveWorkerAssetUrl(val));
       });
 
       const host = document.getElementById("app-shell");
@@ -65,7 +59,8 @@
           s.setAttribute(attr.name, attr.value);
         }
         if (oldScript.src) {
-          s.src = resolveAssetUrl(oldScript.getAttribute("src"));
+          s.src = resolveWorkerAssetUrl(oldScript.getAttribute("src"));
+          s.crossOrigin = "use-credentials";
           s.async = false;
           await new Promise((resolve) => {
             s.onload = resolve;
