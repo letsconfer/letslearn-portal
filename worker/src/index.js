@@ -1,100 +1,97 @@
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
+    const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
     const allowedOrigins = (env.ALLOWED_ORIGINS || "")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
 
-    const corsHeaders = buildCorsHeaders(origin, allowedOrigins);
-
     if (request.method === "OPTIONS") {
-      return new Response(null, { status: 204, headers: corsHeaders });
+      return new Response(null, {
+        status: 204,
+        headers: buildCorsHeaders(origin, allowedOrigins)
+      });
     }
 
-    const url = new URL(request.url);
+    if (url.pathname === "/api/app/home") {
+      const token = extractBearerOrCookieToken(request, env.SESSION_COOKIE_NAME || "llh_session");
+      const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+      if (!verified) {
+        return new Response("Unauthorized", { status: 401 });
+      }
 
-    if (url.pathname === "/health") {
-      return jsonResponse(
-        {
-          ok: true,
-          worker: "llh-auth-gate",
-          vaultRepo: env.VAULT_REPO || null,
-          vaultBranch: env.VAULT_BRANCH || "letslearn",
-        },
-        200,
-        corsHeaders
-      );
+      const html = await fetchVaultFile(env, "portal/home.html");
+      if (!html) {
+        return new Response("Not Found", { status: 404 });
+      }
+
+      return new Response(html, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          ...buildCorsHeaders(origin, allowedOrigins)
+        }
+      });
     }
 
-    if (url.pathname !== "/content") {
-      return jsonResponse({ error: "Not found" }, 404, corsHeaders);
+    if (url.pathname === "/content") {
+      const authHeader = request.headers.get("Authorization") || "";
+      const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+      const verified = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
+      if (!verified) {
+        return new Response(JSON.stringify({ error: "Unauthorized" }), {
+          status: 401,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            ...buildCorsHeaders(origin, allowedOrigins)
+          }
+        });
+      }
+
+      const contentPath = url.searchParams.get("path") || "";
+      if (!isSafeVaultPath(contentPath)) {
+        return new Response(JSON.stringify({ error: "Invalid path" }), {
+          status: 400,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            ...buildCorsHeaders(origin, allowedOrigins)
+          }
+        });
+      }
+
+      const content = await fetchVaultFile(env, contentPath);
+      if (!content) {
+        return new Response(JSON.stringify({ error: "Not found" }), {
+          status: 404,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            ...buildCorsHeaders(origin, allowedOrigins)
+          }
+        });
+      }
+
+      return new Response(content, {
+        status: 200,
+        headers: {
+          "Content-Type": guessContentType(contentPath),
+          "Cache-Control": "private, no-store",
+          ...buildCorsHeaders(origin, allowedOrigins)
+        }
+      });
     }
 
-    const authHeader = request.headers.get("Authorization") || "";
-    const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-    if (!token) {
-      return jsonResponse({ error: "Missing Bearer token" }, 401, corsHeaders);
-    }
-
-    const claims = decodeAndCheckBasicJwt(token, env.FIREBASE_PROJECT_ID);
-    if (!claims) {
-      return jsonResponse({ error: "Invalid or expired token" }, 401, corsHeaders);
-    }
-
-    const requestedPath = (url.searchParams.get("path") || "").replace(/^\/+/, "");
-    if (!isSafeVaultPath(requestedPath)) {
-      return jsonResponse({ error: "Invalid content path" }, 400, corsHeaders);
-    }
-
-    if (!env.GITHUB_VAULT_TOKEN || !env.VAULT_REPO || !env.SIGNING_SECRET) {
-      return jsonResponse({ error: "Worker not configured" }, 500, corsHeaders);
-    }
-
-    const branch = env.VAULT_BRANCH || "letslearn";
-    const ghUrl = `https://api.github.com/repos/${env.VAULT_REPO}/contents/${encodePath(requestedPath)}?ref=${encodeURIComponent(branch)}`;
-
-    const ghRes = await fetch(ghUrl, {
-      headers: {
-        Authorization: `Bearer ${env.GITHUB_VAULT_TOKEN}`,
-        Accept: "application/vnd.github.v3+json",
-        "User-Agent": "llh-auth-gate",
-      },
-    });
-
-    if (!ghRes.ok) {
-      return jsonResponse(
-        { error: "Vault fetch failed", status: ghRes.status },
-        ghRes.status === 404 ? 404 : 502,
-        corsHeaders
-      );
-    }
-
-    const meta = await ghRes.json();
-    if (Array.isArray(meta) || !meta.content) {
-      return jsonResponse({ error: "Requested path is not a file" }, 400, corsHeaders);
-    }
-
-    const decodedBytes = base64ToBytes(meta.content.replace(/\n/g, ""));
-    const signature = await signHmacSha256(env.SIGNING_SECRET, `${claims.sub}:${requestedPath}:${branch}`);
-
-    return new Response(decodedBytes, {
-      status: 200,
-      headers: {
-        ...corsHeaders,
-        "Content-Type": guessContentType(requestedPath),
-        "Cache-Control": "private, no-store",
-        "X-Content-Digest": signature.slice(0, 16),
-      },
-    });
-  },
+    return new Response("Not Found", { status: 404 });
+  }
 };
 
 function buildCorsHeaders(origin, allowedOrigins) {
   const headers = {
+    "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type",
-    Vary: "Origin",
+    "Access-Control-Allow-Credentials": "true"
   };
   if (origin && allowedOrigins.includes(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
@@ -102,66 +99,79 @@ function buildCorsHeaders(origin, allowedOrigins) {
   return headers;
 }
 
-function jsonResponse(body, status, extraHeaders = {}) {
-  return new Response(JSON.stringify(body), {
-    status,
+function extractBearerOrCookieToken(request, cookieName) {
+  const authHeader = request.headers.get("Authorization") || "";
+  if (authHeader.startsWith("Bearer ")) {
+    return authHeader.slice(7).trim();
+  }
+  const cookieHeader = request.headers.get("Cookie") || "";
+  const parts = cookieHeader.split(";").map((p) => p.trim());
+  for (const part of parts) {
+    if (part.startsWith(cookieName + "=")) {
+      return decodeURIComponent(part.slice(cookieName.length + 1));
+    }
+  }
+  return "";
+}
+
+function isSafeVaultPath(path) {
+  return (
+    typeof path === "string" &&
+    path.length > 0 &&
+    !path.startsWith("/") &&
+    !path.includes("..") &&
+    /^[a-zA-Z0-9._/-]+$/.test(path)
+  );
+}
+
+function guessContentType(path) {
+  if (path.endsWith(".html")) return "text/html; charset=utf-8";
+  if (path.endsWith(".css")) return "text/css; charset=utf-8";
+  if (path.endsWith(".js")) return "application/javascript; charset=utf-8";
+  if (path.endsWith(".json")) return "application/json; charset=utf-8";
+  if (path.endsWith(".mp3")) return "audio/mpeg";
+  if (path.endsWith(".pdf")) return "application/pdf";
+  return "text/plain; charset=utf-8";
+}
+
+async function fetchVaultFile(env, filePath) {
+  const repo = env.VAULT_REPO;
+  const branch = env.VAULT_BRANCH || "main";
+  const token = env.GITHUB_VAULT_TOKEN;
+  if (!repo || !token) return null;
+
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${encodeURIComponent(filePath).replace(/%2F/g, "/")}?ref=${encodeURIComponent(branch)}`;
+  const res = await fetch(apiUrl, {
     headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ...extraHeaders,
-    },
+      "Authorization": `Bearer ${token}`,
+      "Accept": "application/vnd.github.raw",
+      "User-Agent": "llh-auth-gate"
+    }
   });
+  if (!res.ok) return null;
+  return res.text();
 }
 
-function isSafeVaultPath(p) {
-  if (!p || p.includes("..") || p.includes("\\")) return false;
-  return /^(ielts|french|tcf-tef)\/[a-zA-Z0-9._/-]+$/.test(p);
-}
+// Structural JWT claim check; wire Google JWKS signature verification before production launch.
+async function verifyFirebaseIdToken(token, projectId) {
+  if (!token || !projectId) return null;
+  const segments = token.split(".");
+  if (segments.length !== 3) return null;
 
-function encodePath(p) {
-  return p.split("/").map(encodeURIComponent).join("/");
-}
-
-function base64ToBytes(b64) {
-  const bin = atob(b64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return bytes;
-}
-
-function decodeAndCheckBasicJwt(token, expectedProjectId) {
-  const parts = token.split(".");
-  if (parts.length !== 3) return null;
   try {
-    const payloadJson = atob(parts[1].replace(/-/g, "+").replace(/_/g, "/"));
-    const payload = JSON.parse(payloadJson);
-    const now = Math.floor(Date.now() / 1000);
-    if (!payload.sub || typeof payload.exp !== "number" || payload.exp <= now) return null;
-    if (expectedProjectId && payload.aud !== expectedProjectId) return null;
+    const payload = JSON.parse(base64UrlDecode(segments[1]));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (payload.aud !== projectId) return null;
+    if (payload.iss !== `https://securetoken.google.com/${projectId}`) return null;
+    if (typeof payload.exp !== "number" || payload.exp <= nowSec) return null;
+    if (!payload.sub) return null;
     return payload;
-  } catch {
+  } catch (_err) {
     return null;
   }
 }
 
-async function signHmacSha256(secret, message) {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
-  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function guessContentType(path) {
-  const lower = path.toLowerCase();
-  if (lower.endsWith(".html")) return "text/html; charset=utf-8";
-  if (lower.endsWith(".json")) return "application/json; charset=utf-8";
-  if (lower.endsWith(".md")) return "text/markdown; charset=utf-8";
-  if (lower.endsWith(".pdf")) return "application/pdf";
-  if (lower.endsWith(".mp3")) return "audio/mpeg";
-  return "application/octet-stream";
+function base64UrlDecode(input) {
+  const padded = input.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(input.length / 4) * 4, "=");
+  return atob(padded);
 }
