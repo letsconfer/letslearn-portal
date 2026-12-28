@@ -5,12 +5,76 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Language Learning Hub</title>
   <link rel="stylesheet" href="../global/index-styles.css" />
+  <style>
+    .shell-auth-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #faf9f6;
+      color: #1c1d21;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    .shell-auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border: 1px solid #e5e7eb;
+      border-radius: 14px;
+      padding: 28px 24px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+    }
+  </style>
 </head>
 <body>
-  <main id="app-shell">Loading...</main>
-  <script>
+  <main id="app-shell">
+    <div class="shell-auth-wrap">
+      <section class="shell-auth-card" aria-label="Sign In">
+        <h1 style="margin: 0 0 8px; font-size: 1.4rem;">Sign In</h1>
+        <p style="margin: 0 0 18px; color: #525660; font-size: 0.95rem;">
+          Authenticate to unlock your private lessons in Language Learning Hub.
+        </p>
+        <form id="shellLoginForm" method="post" action="javascript:void(0)" novalidate style="display: grid; gap: 12px;">
+          <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+            Email
+            <input
+              id="shellLoginEmail"
+              type="email"
+              required
+              autocomplete="email"
+              style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+            />
+          </label>
+          <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+            Password
+            <input
+              id="shellLoginPassword"
+              type="password"
+              required
+              autocomplete="current-password"
+              style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+            />
+          </label>
+          <p id="shellLoginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
+          <button id="shellLoginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
+            Sign In
+          </button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script type="module">
+    import {
+      signInWithCredentials,
+      getCurrentIdToken,
+      watchAuthState
+    } from "../global/firebase-init.js";
+
     const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
-    const LOGIN_PATH = "/main/login.html";
+    const host = document.getElementById("app-shell");
+    const initialAuthMarkup = host.innerHTML;
+    let currentIdToken = "";
 
     function isExternalOrSpecialUrl(rawUrl) {
       return !rawUrl || /^(https?:|data:|mailto:|blob:|#)/i.test(rawUrl.trim());
@@ -24,44 +88,69 @@
       return `${WORKER_BASE}/api/app/${normalized}`;
     }
 
-    function renderShellMessage(message, showLoginLink = false) {
-      const host = document.getElementById("app-shell");
-      host.textContent = "";
+    function bindLoginForm(errorMessage = "") {
+      host.innerHTML = initialAuthMarkup;
+      const form = document.getElementById("shellLoginForm");
+      const emailInput = document.getElementById("shellLoginEmail");
+      const passwordInput = document.getElementById("shellLoginPassword");
+      const errorEl = document.getElementById("shellLoginError");
+      const submitBtn = document.getElementById("shellLoginSubmitBtn");
 
-      const p = document.createElement("p");
-      p.textContent = message;
-      host.appendChild(p);
-
-      if (showLoginLink) {
-        const a = document.createElement("a");
-        a.href = LOGIN_PATH;
-        a.textContent = "Go to Sign In";
-        host.appendChild(a);
+      if (errorMessage && errorEl) {
+        errorEl.textContent = errorMessage;
+        errorEl.style.display = "block";
       }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        errorEl.style.display = "none";
+        errorEl.textContent = "";
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Signing in...";
+
+        try {
+          const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
+          currentIdToken = authResult.idToken || (await getCurrentIdToken(false)) || "";
+          await loadGatedView("home");
+        } catch (err) {
+          console.error("Login error:", err);
+          errorEl.textContent = err?.message || "Sign in failed. Please check your email and password.";
+          errorEl.style.display = "block";
+          submitBtn.disabled = false;
+          submitBtn.textContent = "Sign In";
+        }
+      });
     }
 
     async function loadGatedView(route = "home") {
+      const headers = {};
+      if (currentIdToken) {
+        headers.Authorization = `Bearer ${currentIdToken}`;
+      }
+
       let res;
       try {
         res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
+          method: "GET",
+          headers,
           credentials: "include",
           cache: "no-store"
         });
       } catch (err) {
         console.error("Failed to reach Worker:", err);
-        renderShellMessage("Unable to reach the authentication server.", true);
+        bindLoginForm("Unable to reach the authentication server.");
         return;
       }
 
       if (res.status === 401) {
-        window.location.replace(LOGIN_PATH);
+        bindLoginForm("Session not accepted by server. Please sign in again.");
         return;
       }
 
       if (!res.ok) {
         const bodyText = await res.text().catch(() => "");
         console.error("Gated view error:", res.status, bodyText);
-        renderShellMessage(`Failed to load view (${res.status}).`, res.status === 403);
+        host.textContent = `Failed to load view (${res.status}).`;
         return;
       }
 
@@ -83,7 +172,6 @@
         }
       });
 
-      const host = document.getElementById("app-shell");
       const scripts = Array.from(doc.querySelectorAll("script"));
       scripts.forEach((s) => s.remove());
 
@@ -119,7 +207,19 @@
       }
     }
 
-    loadGatedView("home");
+    window.LLHVault = {
+      loadGatedView,
+      resolveWorkerAssetUrl,
+      getAuthHeader: () => (currentIdToken ? { Authorization: `Bearer ${currentIdToken}` } : {})
+    };
+
+    bindLoginForm();
+
+    watchAuthState(async (user) => {
+      if (!user) return;
+      currentIdToken = (await user.getIdToken(false)) || "";
+      await loadGatedView("home");
+    });
   </script>
 </body>
 </html>
