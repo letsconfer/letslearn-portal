@@ -135,6 +135,7 @@
     } from '../global/firebase-init.js';
 
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
+    const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     const dialog = document.getElementById('loginDialog');
     const shell = document.getElementById('pageShell');
     const closeBtn = document.getElementById('closeLoginBtn');
@@ -152,6 +153,20 @@
         .split('?')[0]
         .split('#')[0]
         .replace(/^(\.\/|\.\.\/|\/)+/, '');
+    }
+
+    function deferVaultImages(rootEl) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll('img').forEach((img) => {
+        const currentSrc = img.getAttribute('src') || '';
+        if (/^(blob:|data:)/i.test(currentSrc)) return;
+        const normalized = normalizeVaultPath(img.dataset.vaultImageSrc || currentSrc);
+        if (normalized.startsWith('images/')) {
+          img.dataset.vaultImageSrc = normalized;
+          img.removeAttribute('onerror');
+          img.setAttribute('src', BLANK_IMG);
+        }
+      });
     }
 
     function installVaultBridge(idToken) {
@@ -194,11 +209,10 @@
 
     async function loadVaultStylesheet(relPath, idToken) {
       const normalized = normalizeVaultPath(relPath);
-      const marker = `data-vault-css="${normalized}"`;
-      if (document.querySelector(`style[${marker}]`)) return;
+      if (document.querySelector(`style[data-vault-css="${normalized}"]`)) return;
       const css = await fetchVaultText(normalized, idToken);
       const style = document.createElement('style');
-      style.setAttribute(`data-vault-css`, normalized);
+      style.setAttribute('data-vault-css', normalized);
       style.textContent = css;
       document.head.appendChild(style);
     }
@@ -209,12 +223,12 @@
       const html = await fetchVaultText(routePath, idToken);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       doc.body.classList.remove('auth-checking');
+      deferVaultImages(doc.body);
 
       document.body.className = doc.body.className || 'portal-host-body';
       document.body.style.visibility = 'visible';
       document.body.replaceChildren(...doc.body.childNodes);
 
-      // Load core portal stylesheet & scripts explicitly through the Worker so nothing is skipped.
       await loadVaultStylesheet('global/styles.css', idToken);
 
       const coreScripts = [
@@ -228,7 +242,6 @@
         await execVaultScript(code, false);
       }
 
-      // Run any remaining inline scripts from the gated page (skipping external load-global.js).
       const pageScripts = Array.from(document.body.querySelectorAll('script'));
       for (const oldScript of pageScripts) {
         const src = oldScript.getAttribute('src') || '';
@@ -240,11 +253,13 @@
         }
       }
 
+      deferVaultImages(document.body);
       if (typeof window.forceRenderHomeHub === 'function') {
         window.forceRenderHomeHub();
       }
+      deferVaultImages(document.body);
       if (typeof window.hydrateVaultImages === 'function') {
-        await window.hydrateVaultImages(document);
+        await window.hydrateVaultImages(document.body);
       }
     }
 
