@@ -149,6 +149,7 @@
     let linkInterceptorInstalled = false;
     let headerControlsBound = false;
     let coreScriptsLoaded = false;
+    let navigationSeq = 0;
 
     function collapseSegments(segments) {
       const out = [];
@@ -194,8 +195,14 @@
         if (norm && !candidates.includes(norm)) candidates.push(norm);
       };
 
-      const isFrenchContext = baseRoute.startsWith('french/') || stripped.startsWith('french/');
-      const isIeltsContext = baseRoute.startsWith('ielts/') || stripped.startsWith('ielts/');
+      if (stripped === 'flanguage.html') {
+        add('french/main/flanguage.html');
+        return candidates;
+      }
+      if (stripped === 'ilanguage.html') {
+        add('ielts/main/ilanguage.html');
+        return candidates;
+      }
 
       if (FRENCH_SUBFOLDERS.some((f) => stripped.startsWith(f))) {
         add(`french/${stripped}`);
@@ -210,14 +217,7 @@
       add([...baseDir, ...clean.split('/')].join('/'));
       add(stripped);
 
-      if (isFrenchContext && !stripped.startsWith('french/')) {
-        add(`french/${stripped}`);
-      }
-      if (isIeltsContext && !stripped.startsWith('ielts/')) {
-        add(`ielts/${stripped}`);
-      }
-
-      return candidates;
+      return candidates.slice(0, 2);
     }
 
     function normalizeVaultPath(relPath, baseRoute = currentRoutePath) {
@@ -240,6 +240,7 @@
     }
 
     function teardownVaultSession(openModalAfter = true) {
+      navigationSeq += 1;
       currentVaultToken = '';
       currentRoutePath = 'main/home.html';
       sessionHeaderSnapshot = '';
@@ -290,16 +291,24 @@
       linkInterceptorInstalled = true;
       document.addEventListener('click', async (event) => {
         if (!currentVaultToken || !window.LLHVault || event.defaultPrevented || event.button !== 0) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+        // Allow native <details>/<summary>, buttons, and dropdown toggles to work unimpeded.
+        if (event.target?.closest?.('summary, button, [role="button"], [data-member-toggle], [data-search-toggle]')) {
+          return;
+        }
+
         const anchor = event.target?.closest ? event.target.closest('a[href]') : null;
         if (!anchor) return;
         const href = anchor.getAttribute('href') || '';
-        if (!href || href.startsWith('#')) return;
+        if (!href || href.startsWith('#') || anchor.target === '_blank') return;
+
         const candidates = getCandidateVaultPaths(href, currentRoutePath);
         if (!candidates.length) return;
+
         event.preventDefault();
-        event.stopPropagation();
         await mountVaultRoute(candidates[0], currentVaultToken, candidates);
-      }, true);
+      });
     }
 
     function installVaultBridge(idToken) {
@@ -419,11 +428,28 @@
     }
 
     async function mountVaultRoute(routePath, idToken, candidateList = null) {
+      const seq = ++navigationSeq;
       installVaultBridge(idToken);
       await loadVaultStylesheet('global/styles.css', idToken);
 
       const candidates = candidateList?.length ? candidateList : getCandidateVaultPaths(routePath, currentRoutePath);
-      const { key, text: html } = await fetchVaultTextWithCandidates(candidates.length ? candidates : [routePath], idToken);
+      let html = '';
+      let key = candidates[0] || routePath;
+
+      try {
+        const loaded = await fetchVaultTextWithCandidates(candidates.length ? candidates : [routePath], idToken);
+        if (seq !== navigationSeq) return;
+        key = loaded.key;
+        html = loaded.text;
+      } catch (err) {
+        if (seq !== navigationSeq) return;
+        const { view } = ensureVaultShell();
+        if (view) {
+          view.innerHTML = `<section class="portal-empty-state"><h2>Unable to open page</h2><p>${String(err?.message || 'Route not found.')}</p></section>`;
+        }
+        return;
+      }
+
       currentRoutePath = key;
 
       const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -455,10 +481,15 @@
 
       if (!coreScriptsLoaded) {
         for (const relScript of ['global/portal-shell.js', 'global/includes.js', 'global/restrictions.js']) {
-          const { text } = await fetchVaultTextWithCandidates([relScript], idToken);
-          const s = document.createElement('script');
-          s.textContent = text;
-          document.head.appendChild(s);
+          try {
+            const { text } = await fetchVaultTextWithCandidates([relScript], idToken);
+            if (seq !== navigationSeq) return;
+            const s = document.createElement('script');
+            s.textContent = text;
+            document.head.appendChild(s);
+          } catch (_e) {
+            // Optional core script unavailable
+          }
         }
         coreScriptsLoaded = true;
       }
@@ -478,7 +509,7 @@
       deferVaultImages(document.body, currentRoutePath);
       await hydrateVaultImagesSafe(document.body, idToken);
 
-      if (header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
+      if (seq === navigationSeq && header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
         sessionHeaderSnapshot = header.innerHTML;
       }
     }
