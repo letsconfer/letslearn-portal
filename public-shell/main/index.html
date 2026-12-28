@@ -75,6 +75,14 @@
     const host = document.getElementById("app-shell");
     const initialAuthMarkup = host.innerHTML;
     let currentIdToken = "";
+    let activeObjectUrls = [];
+
+    function cleanupObjectUrls() {
+      for (const u of activeObjectUrls) {
+        URL.revokeObjectURL(u);
+      }
+      activeObjectUrls = [];
+    }
 
     function isExternalOrSpecialUrl(rawUrl) {
       return !rawUrl || /^(https?:|data:|mailto:|blob:|#)/i.test(rawUrl.trim());
@@ -88,7 +96,25 @@
       return `${WORKER_BASE}/api/app/${normalized}`;
     }
 
+    function authHeaders() {
+      return currentIdToken ? { Authorization: `Bearer ${currentIdToken}` } : {};
+    }
+
+    async function fetchAuthorizedBlob(url) {
+      const res = await fetch(url, {
+        method: "GET",
+        headers: authHeaders(),
+        credentials: "include",
+        cache: "no-store"
+      });
+      if (!res.ok) {
+        throw new Error(`Asset fetch failed (${res.status}) for ${url}`);
+      }
+      return res.blob();
+    }
+
     function bindLoginForm(errorMessage = "") {
+      cleanupObjectUrls();
       host.innerHTML = initialAuthMarkup;
       const form = document.getElementById("shellLoginForm");
       const emailInput = document.getElementById("shellLoginEmail");
@@ -122,17 +148,35 @@
       });
     }
 
-    async function loadGatedView(route = "home") {
-      const headers = {};
-      if (currentIdToken) {
-        headers.Authorization = `Bearer ${currentIdToken}`;
-      }
+    async function hydrateGatedImages(container) {
+      const imgs = Array.from(container.querySelectorAll("img[src]"));
+      await Promise.all(
+        imgs.map(async (img) => {
+          const rawSrc = img.getAttribute("src");
+          if (isExternalOrSpecialUrl(rawSrc)) return;
+          const resolvedUrl = resolveWorkerAssetUrl(rawSrc);
+          if (!resolvedUrl.startsWith(WORKER_BASE)) {
+            img.src = resolvedUrl;
+            return;
+          }
+          try {
+            const blob = await fetchAuthorizedBlob(resolvedUrl);
+            const objectUrl = URL.createObjectURL(blob);
+            activeObjectUrls.push(objectUrl);
+            img.src = objectUrl;
+          } catch (err) {
+            console.error("Image hydrate error:", err);
+          }
+        })
+      );
+    }
 
+    async function loadGatedView(route = "home") {
       let res;
       try {
         res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
           method: "GET",
-          headers,
+          headers: authHeaders(),
           credentials: "include",
           cache: "no-store"
         });
@@ -164,18 +208,13 @@
         }
       });
 
-      doc.querySelectorAll("[src]").forEach((el) => {
-        if (el.tagName === "SCRIPT") return;
-        const val = el.getAttribute("src");
-        if (!isExternalOrSpecialUrl(val)) {
-          el.setAttribute("src", resolveWorkerAssetUrl(val));
-        }
-      });
-
       const scripts = Array.from(doc.querySelectorAll("script"));
       scripts.forEach((s) => s.remove());
 
+      cleanupObjectUrls();
       host.replaceChildren(...doc.body.childNodes);
+
+      await hydrateGatedImages(host);
 
       for (const oldScript of scripts) {
         const s = document.createElement("script");
@@ -187,19 +226,34 @@
         const rawSrc = oldScript.getAttribute("src");
         if (rawSrc) {
           const resolvedSrc = resolveWorkerAssetUrl(rawSrc);
-          s.async = false;
           if (resolvedSrc.startsWith(WORKER_BASE)) {
-            s.crossOrigin = "use-credentials";
+            try {
+              const resScript = await fetch(resolvedSrc, {
+                method: "GET",
+                headers: authHeaders(),
+                credentials: "include",
+                cache: "no-store"
+              });
+              if (!resScript.ok) {
+                throw new Error(`Script fetch failed (${resScript.status}) for ${resolvedSrc}`);
+              }
+              s.textContent = await resScript.text();
+              host.appendChild(s);
+            } catch (err) {
+              console.error("Failed to load gated script:", err);
+            }
+          } else {
+            s.async = false;
+            await new Promise((resolve) => {
+              s.onload = () => resolve();
+              s.onerror = () => {
+                console.error("Failed to load external script:", resolvedSrc);
+                resolve();
+              };
+              s.src = resolvedSrc;
+              host.appendChild(s);
+            });
           }
-          await new Promise((resolve) => {
-            s.onload = () => resolve();
-            s.onerror = () => {
-              console.error("Failed to load gated script:", resolvedSrc);
-              resolve();
-            };
-            s.src = resolvedSrc;
-            host.appendChild(s);
-          });
         } else {
           s.textContent = oldScript.textContent;
           host.appendChild(s);
@@ -210,7 +264,7 @@
     window.LLHVault = {
       loadGatedView,
       resolveWorkerAssetUrl,
-      getAuthHeader: () => (currentIdToken ? { Authorization: `Bearer ${currentIdToken}` } : {})
+      getAuthHeader: () => authHeaders()
     };
 
     bindLoginForm();
