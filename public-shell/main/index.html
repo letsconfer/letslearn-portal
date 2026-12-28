@@ -3,276 +3,250 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Language Learning Hub</title>
+  <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
   <link rel="stylesheet" href="../global/index-styles.css" />
-  <style>
-    .shell-auth-wrap {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: 24px;
-      background: #faf9f6;
-      color: #1c1d21;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    }
-    .shell-auth-card {
-      width: 100%;
-      max-width: 420px;
-      background: #ffffff;
-      border: 1px solid #e5e7eb;
-      border-radius: 14px;
-      padding: 28px 24px;
-      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
-    }
-  </style>
 </head>
 <body>
-  <main id="app-shell">
-    <div class="shell-auth-wrap">
-      <section class="shell-auth-card" aria-label="Sign In">
-        <h1 style="margin: 0 0 8px; font-size: 1.4rem;">Sign In</h1>
-        <p style="margin: 0 0 18px; color: #525660; font-size: 0.95rem;">
-          Authenticate to unlock your private lessons in Language Learning Hub.
-        </p>
-        <form id="shellLoginForm" method="post" action="javascript:void(0)" novalidate style="display: grid; gap: 12px;">
-          <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
-            Email
-            <input
-              id="shellLoginEmail"
-              type="email"
-              required
-              autocomplete="email"
-              style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-            />
-          </label>
-          <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
-            Password
-            <input
-              id="shellLoginPassword"
-              type="password"
-              required
-              autocomplete="current-password"
-              style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-            />
-          </label>
-          <p id="shellLoginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
-          <button id="shellLoginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
-            Sign In
-          </button>
-        </form>
-      </section>
+  <div class="page-shell" id="pageShell">
+    <header class="portal-topbar">
+      <div class="portal-topbar-inner">
+        <a class="portal-brand-link" href="./index.html">
+          <img class="portal-brand-logo" src="../images/logo.png" alt="Language Learning Hub logo" />
+          <span class="portal-brand-text">Language Learning Hub</span>
+        </a>
+        <button class="btn-signin" type="button" data-open-login>Sign In</button>
+      </div>
+    </header>
+
+    <main class="portal-main-column">
+      <div class="portal-workspace">
+        <section class="hero">
+          <h1>Structured Exam Preparation for IELTS, French &amp; TCF/TEF</h1>
+          <p>
+            A calm, focused study space designed to take learners from core fundamentals to exam-day
+            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
+          </p>
+        </section>
+
+        <section class="track-section" aria-labelledby="ielts-heading">
+          <div class="track-copy">
+            <h2 id="ielts-heading">IELTS Preparation</h2>
+            <p>
+              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
+              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
+              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
+              response.
+            </p>
+            <p>
+              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
+              and audio drills tailored for both Academic and General Training candidates.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
+          </div>
+        </section>
+
+        <section class="track-section reverse" aria-labelledby="french-heading">
+          <div class="track-copy">
+            <h2 id="french-heading">French Language Track</h2>
+            <p>
+              Progress step by step from foundational grammar and everyday sentence patterns to natural
+              comprehension and expression. Explanations are paced for clarity so learners understand why
+              structures work rather than memorizing isolated phrases.
+            </p>
+            <p>
+              Registered students gain access to structured masterclass notes, pronunciation audio, and
+              progressive reading material built to reinforce retention over time.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/french.png" alt="French language learning illustration" />
+          </div>
+        </section>
+
+        <section class="track-section" aria-labelledby="tcf-heading">
+          <div class="track-copy">
+            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
+            <p>
+              Bridge core French skills directly into the pacing, question formats, and high-frequency
+              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
+              inference, and structured written and spoken responses.
+            </p>
+            <p>
+              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
+              plan in one place.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="hub-sticky-footer-inner">
+      &copy; 2026 Language Learning Hub. All rights reserved. &nbsp;|&nbsp;
+      <a href="#top" data-open-login>Sign In</a>
+    </footer>
+  </div>
+
+  <dialog id="loginDialog" aria-label="Sign In">
+    <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
+    <div style="padding: 28px 24px 24px;">
+      <h2 style="margin-top: 0;">Sign In</h2>
+      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
+        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
+      </p>
+      <form id="loginForm" style="display: grid; gap: 12px;">
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Email
+          <input
+            id="loginEmail"
+            type="email"
+            required
+            autocomplete="email"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Password
+          <input
+            id="loginPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
+        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
+          Sign In
+        </button>
+      </form>
     </div>
-  </main>
+  </dialog>
 
   <script type="module">
     import {
       signInWithCredentials,
       getCurrentIdToken,
-      watchAuthState
-    } from "../global/firebase-init.js";
+      notifyHostAuthSuccess
+    } from '../global/firebase-init.js';
 
-    const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
-    const host = document.getElementById("app-shell");
-    const initialAuthMarkup = host.innerHTML;
-    let currentIdToken = "";
-    let activeObjectUrls = [];
+    const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
+    const dialog = document.getElementById('loginDialog');
+    const shell = document.getElementById('pageShell');
+    const closeBtn = document.getElementById('closeLoginBtn');
+    const form = document.getElementById('loginForm');
+    const emailInput = document.getElementById('loginEmail');
+    const passwordInput = document.getElementById('loginPassword');
+    const errorEl = document.getElementById('loginError');
+    const submitBtn = document.getElementById('loginSubmitBtn');
 
-    function cleanupObjectUrls() {
-      for (const u of activeObjectUrls) {
-        URL.revokeObjectURL(u);
+    function openLogin(event) {
+      if (event) event.preventDefault();
+      errorEl.style.display = 'none';
+      shell.inert = true;
+      shell.setAttribute('aria-hidden', 'true');
+      document.body.classList.add('auth-locked');
+      if (typeof dialog.showModal === 'function') {
+        dialog.showModal();
+      } else {
+        dialog.setAttribute('open', '');
       }
-      activeObjectUrls = [];
+      emailInput.focus();
     }
 
-    function isExternalOrSpecialUrl(rawUrl) {
-      return !rawUrl || /^(https?:|data:|mailto:|blob:|#)/i.test(rawUrl.trim());
-    }
-
-    function resolveWorkerAssetUrl(rawUrl) {
-      if (isExternalOrSpecialUrl(rawUrl)) {
-        return rawUrl;
+    function closeLogin() {
+      if (typeof dialog.close === 'function' && dialog.open) {
+        dialog.close();
+      } else {
+        dialog.removeAttribute('open');
       }
-      const normalized = rawUrl.trim().replace(/^(\.\/|\.\.\/|\/)+/, "");
-      return `${WORKER_BASE}/api/app/${normalized}`;
+      shell.inert = false;
+      shell.removeAttribute('aria-hidden');
+      document.body.classList.remove('auth-locked');
     }
 
-    function authHeaders() {
-      return currentIdToken ? { Authorization: `Bearer ${currentIdToken}` } : {};
-    }
-
-    async function fetchAuthorizedBlob(url) {
-      const res = await fetch(url, {
-        method: "GET",
-        headers: authHeaders(),
-        credentials: "include",
-        cache: "no-store"
+    async function mountVaultHome(idToken) {
+      const res = await fetch(`${WORKER_ORIGIN}/api/app/home`, {
+        method: 'GET',
+        headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+        credentials: 'include',
+        cache: 'no-store'
       });
-      if (!res.ok) {
-        throw new Error(`Asset fetch failed (${res.status}) for ${url}`);
-      }
-      return res.blob();
-    }
-
-    function bindLoginForm(errorMessage = "") {
-      cleanupObjectUrls();
-      host.innerHTML = initialAuthMarkup;
-      const form = document.getElementById("shellLoginForm");
-      const emailInput = document.getElementById("shellLoginEmail");
-      const passwordInput = document.getElementById("shellLoginPassword");
-      const errorEl = document.getElementById("shellLoginError");
-      const submitBtn = document.getElementById("shellLoginSubmitBtn");
-
-      if (errorMessage && errorEl) {
-        errorEl.textContent = errorMessage;
-        errorEl.style.display = "block";
-      }
-
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        errorEl.style.display = "none";
-        errorEl.textContent = "";
-        submitBtn.disabled = true;
-        submitBtn.textContent = "Signing in...";
-
-        try {
-          const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
-          currentIdToken = authResult.idToken || (await getCurrentIdToken(false)) || "";
-          await loadGatedView("home");
-        } catch (err) {
-          console.error("Login error:", err);
-          errorEl.textContent = err?.message || "Sign in failed. Please check your email and password.";
-          errorEl.style.display = "block";
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Sign In";
-        }
-      });
-    }
-
-    async function hydrateGatedImages(container) {
-      const imgs = Array.from(container.querySelectorAll("img[src]"));
-      await Promise.all(
-        imgs.map(async (img) => {
-          const rawSrc = img.getAttribute("src");
-          if (isExternalOrSpecialUrl(rawSrc)) return;
-          const resolvedUrl = resolveWorkerAssetUrl(rawSrc);
-          if (!resolvedUrl.startsWith(WORKER_BASE)) {
-            img.src = resolvedUrl;
-            return;
-          }
-          try {
-            const blob = await fetchAuthorizedBlob(resolvedUrl);
-            const objectUrl = URL.createObjectURL(blob);
-            activeObjectUrls.push(objectUrl);
-            img.src = objectUrl;
-          } catch (err) {
-            console.error("Image hydrate error:", err);
-          }
-        })
-      );
-    }
-
-    async function loadGatedView(route = "home") {
-      let res;
-      try {
-        res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
-          method: "GET",
-          headers: authHeaders(),
-          credentials: "include",
-          cache: "no-store"
-        });
-      } catch (err) {
-        console.error("Failed to reach Worker:", err);
-        bindLoginForm("Unable to reach the authentication server.");
-        return;
-      }
-
-      if (res.status === 401) {
-        bindLoginForm("Session not accepted by server. Please sign in again.");
-        return;
-      }
 
       if (!res.ok) {
-        const bodyText = await res.text().catch(() => "");
-        console.error("Gated view error:", res.status, bodyText);
-        host.textContent = `Failed to load view (${res.status}).`;
-        return;
+        throw new Error(`Vault home failed (${res.status})`);
       }
 
       const html = await res.text();
-      const doc = new DOMParser().parseFromString(html, "text/html");
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.body.classList.remove('auth-checking');
 
-      doc.querySelectorAll("link[href]").forEach((el) => {
-        const val = el.getAttribute("href");
-        if (!isExternalOrSpecialUrl(val)) {
-          el.setAttribute("href", resolveWorkerAssetUrl(val));
-        }
-      });
+      document.body.className = doc.body.className || 'portal-host-body';
+      document.body.replaceChildren(...doc.body.childNodes);
 
-      const scripts = Array.from(doc.querySelectorAll("script"));
-      scripts.forEach((s) => s.remove());
-
-      cleanupObjectUrls();
-      host.replaceChildren(...doc.body.childNodes);
-
-      await hydrateGatedImages(host);
-
+      // Remove blocking vault guard script if it only targets direct static paths; Stage 2 aligns load-global.js.
+      const scripts = Array.from(document.body.querySelectorAll('script'));
       for (const oldScript of scripts) {
-        const s = document.createElement("script");
+        const src = oldScript.getAttribute('src') || '';
+        oldScript.remove();
+        if (src.endsWith('load-global.js')) continue;
+
+        const s = document.createElement('script');
         for (const attr of oldScript.attributes) {
-          if (attr.name === "src") continue;
           s.setAttribute(attr.name, attr.value);
         }
-
-        const rawSrc = oldScript.getAttribute("src");
-        if (rawSrc) {
-          const resolvedSrc = resolveWorkerAssetUrl(rawSrc);
-          if (resolvedSrc.startsWith(WORKER_BASE)) {
-            try {
-              const resScript = await fetch(resolvedSrc, {
-                method: "GET",
-                headers: authHeaders(),
-                credentials: "include",
-                cache: "no-store"
-              });
-              if (!resScript.ok) {
-                throw new Error(`Script fetch failed (${resScript.status}) for ${resolvedSrc}`);
-              }
-              s.textContent = await resScript.text();
-              host.appendChild(s);
-            } catch (err) {
-              console.error("Failed to load gated script:", err);
-            }
-          } else {
-            s.async = false;
-            await new Promise((resolve) => {
-              s.onload = () => resolve();
-              s.onerror = () => {
-                console.error("Failed to load external script:", resolvedSrc);
-                resolve();
-              };
-              s.src = resolvedSrc;
-              host.appendChild(s);
-            });
+        if (src) {
+          const normalized = src.replace(/^(\.\/|\.\.\/|\/)+/, '');
+          const r = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
+            headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+            credentials: 'include',
+            cache: 'no-store'
+          });
+          if (r.ok) {
+            s.textContent = await r.text();
+            document.body.appendChild(s);
           }
         } else {
           s.textContent = oldScript.textContent;
-          host.appendChild(s);
+          document.body.appendChild(s);
         }
       }
     }
 
-    window.LLHVault = {
-      loadGatedView,
-      resolveWorkerAssetUrl,
-      getAuthHeader: () => authHeaders()
-    };
+    document.querySelectorAll('[data-open-login]').forEach((el) => {
+      el.addEventListener('click', openLogin);
+    });
 
-    bindLoginForm();
+    closeBtn.addEventListener('click', closeLogin);
 
-    watchAuthState(async (user) => {
-      if (!user) return;
-      currentIdToken = (await user.getIdToken(false)) || "";
-      await loadGatedView("home");
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorEl.style.display = 'none';
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Signing in...';
+
+      try {
+        const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
+        const token = authResult.idToken || (await getCurrentIdToken(false)) || '';
+        notifyHostAuthSuccess('/main/index.html');
+        closeLogin();
+        await mountVaultHome(token);
+      } catch (err) {
+        errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
+        errorEl.style.display = 'block';
+        openLogin();
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Sign In';
+      }
     });
   </script>
 </body>
