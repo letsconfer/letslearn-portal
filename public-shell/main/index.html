@@ -10,41 +10,77 @@
   <main id="app-shell">Loading...</main>
   <script>
     const WORKER_BASE = "https://llh-auth-gate.learnaiwithvs.workers.dev";
+    const LOGIN_PATH = "/main/login.html";
+
+    function isExternalOrSpecialUrl(rawUrl) {
+      return !rawUrl || /^(https?:|data:|mailto:|blob:|#)/i.test(rawUrl.trim());
+    }
 
     function resolveWorkerAssetUrl(rawUrl) {
-      if (!rawUrl || /^(https?:|data:|mailto:|#)/i.test(rawUrl)) {
+      if (isExternalOrSpecialUrl(rawUrl)) {
         return rawUrl;
       }
-
-      // Normalize leading slashes and ./ or ../ prefixes so there is never a double slash //
-      const normalized = rawUrl.replace(/^(\.\/|\.\.\/|\/)+/, "");
+      const normalized = rawUrl.trim().replace(/^(\.\/|\.\.\/|\/)+/, "");
       return `${WORKER_BASE}/api/app/${normalized}`;
     }
 
+    function renderShellMessage(message, showLoginLink = false) {
+      const host = document.getElementById("app-shell");
+      host.textContent = "";
+
+      const p = document.createElement("p");
+      p.textContent = message;
+      host.appendChild(p);
+
+      if (showLoginLink) {
+        const a = document.createElement("a");
+        a.href = LOGIN_PATH;
+        a.textContent = "Go to Sign In";
+        host.appendChild(a);
+      }
+    }
+
     async function loadGatedView(route = "home") {
-      const res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
-        credentials: "include",
-        cache: "no-store"
-      });
+      let res;
+      try {
+        res = await fetch(`${WORKER_BASE}/api/app/${encodeURIComponent(route)}`, {
+          credentials: "include",
+          cache: "no-store"
+        });
+      } catch (err) {
+        console.error("Failed to reach Worker:", err);
+        renderShellMessage("Unable to reach the authentication server.", true);
+        return;
+      }
 
       if (res.status === 401) {
-        window.location.replace("/main/login.html");
+        window.location.replace(LOGIN_PATH);
         return;
       }
 
       if (!res.ok) {
-        document.getElementById("app-shell").textContent = `Failed to load (${res.status})`;
+        const bodyText = await res.text().catch(() => "");
+        console.error("Gated view error:", res.status, bodyText);
+        renderShellMessage(`Failed to load view (${res.status}).`, res.status === 403);
         return;
       }
 
       const html = await res.text();
       const doc = new DOMParser().parseFromString(html, "text/html");
 
-      doc.querySelectorAll("[src], [href]").forEach((el) => {
-        const attr = el.hasAttribute("src") ? "src" : "href";
-        const val = el.getAttribute(attr);
-        if (!val || /^(https?:|data:|mailto:|#)/i.test(val)) return;
-        el.setAttribute(attr, resolveWorkerAssetUrl(val));
+      doc.querySelectorAll("link[href]").forEach((el) => {
+        const val = el.getAttribute("href");
+        if (!isExternalOrSpecialUrl(val)) {
+          el.setAttribute("href", resolveWorkerAssetUrl(val));
+        }
+      });
+
+      doc.querySelectorAll("[src]").forEach((el) => {
+        if (el.tagName === "SCRIPT") return;
+        const val = el.getAttribute("src");
+        if (!isExternalOrSpecialUrl(val)) {
+          el.setAttribute("src", resolveWorkerAssetUrl(val));
+        }
       });
 
       const host = document.getElementById("app-shell");
@@ -56,15 +92,24 @@
       for (const oldScript of scripts) {
         const s = document.createElement("script");
         for (const attr of oldScript.attributes) {
+          if (attr.name === "src") continue;
           s.setAttribute(attr.name, attr.value);
         }
-        if (oldScript.src) {
-          s.src = resolveWorkerAssetUrl(oldScript.getAttribute("src"));
-          s.crossOrigin = "use-credentials";
+
+        const rawSrc = oldScript.getAttribute("src");
+        if (rawSrc) {
+          const resolvedSrc = resolveWorkerAssetUrl(rawSrc);
           s.async = false;
+          if (resolvedSrc.startsWith(WORKER_BASE)) {
+            s.crossOrigin = "use-credentials";
+          }
           await new Promise((resolve) => {
-            s.onload = resolve;
-            s.onerror = resolve;
+            s.onload = () => resolve();
+            s.onerror = () => {
+              console.error("Failed to load gated script:", resolvedSrc);
+              resolve();
+            };
+            s.src = resolvedSrc;
             host.appendChild(s);
           });
         } else {
