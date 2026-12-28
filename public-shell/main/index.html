@@ -136,9 +136,27 @@
 
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-    const ROOT_PREFIXES = ['images/', 'global/', 'main/', 'french/', 'ielts/', 'tcf/'];
-    const FRENCH_SUBFOLDERS = ['basic/', 'a1/', 'a2/', 'b1/', 'b2/', 'resources/'];
-    const IELTS_SUBFOLDERS = ['grammar/', 'reading/', 'writing/', 'speaking/', 'listening/'];
+
+    const ROUTE_ALIASES = {
+      'home': 'main/home.html',
+      'home.html': 'main/home.html',
+      'main/home.html': 'main/home.html',
+      'main/homepage.html': 'main/homepage.html',
+      'ielts': 'ielts/main/ilanguage.html',
+      'ielts/home.html': 'ielts/main/ilanguage.html',
+      'ielts/main/ilanguage.html': 'ielts/main/ilanguage.html',
+      'ilanguage.html': 'ielts/main/ilanguage.html',
+      'french': 'french/main/flanguage.html',
+      'french/home.html': 'french/main/flanguage.html',
+      'french/main/flanguage.html': 'french/main/flanguage.html',
+      'flanguage.html': 'french/main/flanguage.html',
+      'tcf': 'tcf/main/tcf.html',
+      'tcf/home.html': 'tcf/main/tcf.html',
+      'tcf/main/tcf.html': 'tcf/main/tcf.html'
+    };
+
+    const FRENCH_FOLDERS = ['basic/', 'a1/', 'a2/', 'b1/', 'b2/', 'resources/', 'main/'];
+    const IELTS_FOLDERS = ['grammar/', 'reading/', 'writing/', 'speaking/', 'listening/', 'main/'];
 
     const initialShellHtml = document.getElementById('pageShell')?.outerHTML || '';
     const initialDialogHtml = document.getElementById('loginDialog')?.outerHTML || '';
@@ -146,12 +164,14 @@
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
     let sessionHeaderSnapshot = '';
-    let linkInterceptorInstalled = false;
-    let headerControlsBound = false;
+    let listenersInstalled = false;
     let coreScriptsLoaded = false;
     let navigationSeq = 0;
 
-    function collapseSegments(segments) {
+    const failedKeys = new Set();
+    const binaryCache = new Map();
+
+    function collapsePath(segments) {
       const out = [];
       for (const seg of segments) {
         if (!seg || seg === '.') continue;
@@ -161,68 +181,76 @@
       return out.join('/');
     }
 
-    function getCandidateVaultPaths(relPath, baseRoute = currentRoutePath) {
-      const raw = String(relPath || '').trim();
-      if (!raw || raw.startsWith('#') || /^(mailto:|tel:|javascript:|data:|blob:)/i.test(raw)) {
-        return [];
-      }
-
-      let clean = raw;
-      if (/^https?:\/\//i.test(raw)) {
+    function canonicalizeKey(rawInput) {
+      let s = String(rawInput || '').trim();
+      if (!s) return '';
+      if (/^https?:\/\//i.test(s)) {
         try {
-          const u = new URL(raw);
+          const u = new URL(s);
           if (u.origin === WORKER_ORIGIN && u.pathname.startsWith('/api/app/')) {
-            clean = u.pathname.replace(/^\/api\/app\//, '');
+            s = u.pathname.replace(/^\/api\/app\//, '');
           } else if (u.origin === window.location.origin) {
-            clean = u.pathname;
+            s = u.pathname;
           } else {
-            return [];
+            return '';
           }
         } catch (_e) {
-          return [];
+          return '';
         }
       }
+      s = s.split('?')[0].split('#')[0].replace(/^\/+/, '').replace(/^(\.\/|\.\.\/)+/, '');
+      s = collapsePath(s.split('/'));
 
-      clean = clean.split('?')[0].split('#')[0].replace(/^\/+/, '');
-      const stripped = clean.replace(/^(\.\/|\.\.\/)+/, '');
-      const baseDir = String(baseRoute || 'main/home.html').replace(/^\/+/, '').split('/').slice(0, -1);
-
-      const candidates = [];
-      const add = (p) => {
-        const norm = collapseSegments(String(p || '').split('/'))
-          .replace(/^french\/main\//, 'french/')
-          .replace(/^ielts\/main\//, 'ielts/');
-        if (norm && !candidates.includes(norm)) candidates.push(norm);
-      };
-
-      if (stripped === 'flanguage.html') {
-        add('french/main/flanguage.html');
-        return candidates;
-      }
-      if (stripped === 'ilanguage.html') {
-        add('ielts/main/ilanguage.html');
-        return candidates;
+      // Repeatedly strip accidental double-prefixes from any earlier router.
+      for (let i = 0; i < 4; i++) {
+        const next = s
+          .replace(/^main\/(french|ielts|tcf|global|images)\//, '$1/')
+          .replace(/^french\/main\/(french|basic|a1|a2|b1|b2|resources)\//, (m, sub) =>
+            sub === 'french' ? 'french/' : `french/${sub}/`
+          )
+          .replace(/^ielts\/main\/(ielts|grammar|reading|writing|speaking|listening)\//, (m, sub) =>
+            sub === 'ielts' ? 'ielts/' : `ielts/${sub}/`
+          )
+          .replace(/^french\/french\//, 'french/')
+          .replace(/^ielts\/ielts\//, 'ielts/')
+          .replace(/^main\/main\//, 'main/');
+        if (next === s) break;
+        s = next;
       }
 
-      if (FRENCH_SUBFOLDERS.some((f) => stripped.startsWith(f))) {
-        add(`french/${stripped}`);
-      }
-      if (IELTS_SUBFOLDERS.some((f) => stripped.startsWith(f))) {
-        add(`ielts/${stripped}`);
-      }
-      if (ROOT_PREFIXES.some((p) => stripped.startsWith(p))) {
-        add(stripped);
-      }
-
-      add([...baseDir, ...clean.split('/')].join('/'));
-      add(stripped);
-
-      return candidates.slice(0, 2);
+      const lower = s.toLowerCase();
+      if (ROUTE_ALIASES[lower]) return ROUTE_ALIASES[lower];
+      return s;
     }
 
-    function normalizeVaultPath(relPath, baseRoute = currentRoutePath) {
-      const candidates = getCandidateVaultPaths(relPath, baseRoute);
-      return candidates[0] || '';
+    function resolveVaultTarget(hrefOrRoute, baseRoute = currentRoutePath) {
+      const raw = String(hrefOrRoute || '').trim();
+      if (!raw || raw.startsWith('#') || /^(mailto:|tel:|javascript:|data:|blob:)/i.test(raw)) {
+        return '';
+      }
+      const key = canonicalizeKey(raw);
+      if (!key) return '';
+
+      if (
+        key.startsWith('images/') ||
+        key.startsWith('global/') ||
+        key.startsWith('main/') ||
+        key.startsWith('french/') ||
+        key.startsWith('ielts/') ||
+        key.startsWith('tcf/')
+      ) {
+        return key;
+      }
+
+      if (baseRoute.startsWith('french/') && FRENCH_FOLDERS.some((f) => key.startsWith(f))) {
+        return canonicalizeKey(`french/${key}`);
+      }
+      if (baseRoute.startsWith('ielts/') && IELTS_FOLDERS.some((f) => key.startsWith(f))) {
+        return canonicalizeKey(`ielts/${key}`);
+      }
+
+      const baseDir = canonicalizeKey(baseRoute).split('/').slice(0, -1);
+      return canonicalizeKey([...baseDir, key].join('/'));
     }
 
     function deferVaultImages(rootEl, baseRoute = currentRoutePath) {
@@ -230,173 +258,225 @@
       rootEl.querySelectorAll('img').forEach((img) => {
         const src = img.getAttribute('src') || '';
         if (/^(blob:|data:)/i.test(src)) return;
-        const normalized = normalizeVaultPath(img.dataset.vaultImageSrc || src, baseRoute);
-        if (normalized) {
-          img.dataset.vaultImageSrc = normalized;
+        const rel = resolveVaultTarget(img.dataset.vaultImageSrc || src, baseRoute);
+        if (rel) {
+          img.dataset.vaultImageSrc = rel;
           img.removeAttribute('onerror');
           img.setAttribute('src', BLANK_IMG);
         }
       });
     }
 
-    function teardownVaultSession(openModalAfter = true) {
+    function teardownSession(openLoginAfter = true) {
       navigationSeq += 1;
       currentVaultToken = '';
       currentRoutePath = 'main/home.html';
       sessionHeaderSnapshot = '';
       coreScriptsLoaded = false;
+      failedKeys.clear();
+      binaryCache.clear();
       window.LLHVault = undefined;
       document.querySelectorAll('style[data-vault-css]').forEach((s) => s.remove());
       document.body.className = '';
       document.body.style.visibility = 'visible';
       document.body.innerHTML = `${initialShellHtml}\n${initialDialogHtml}`;
       initLoginController();
-      if (openModalAfter) document.querySelector('[data-open-login]')?.click();
+      if (openLoginAfter) document.querySelector('[data-open-login]')?.click();
     }
 
-    function bindVaultHeaderControls() {
-      if (headerControlsBound) return;
-      headerControlsBound = true;
-      document.addEventListener('click', (event) => {
+    function setDropdownState(menu, open) {
+      if (!menu) return;
+      menu.classList.toggle('open', open);
+      menu.classList.toggle('show', open);
+      menu.classList.toggle('active', open);
+      menu.hidden = !open;
+      menu.style.display = open ? 'block' : '';
+    }
+
+    function installDelegatedInteractions() {
+      if (listenersInstalled) return;
+      listenersInstalled = true;
+
+      document.addEventListener('click', async (event) => {
         const target = event.target?.closest ? event.target : null;
         if (!target) return;
-        if (target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn')) {
+
+        // 1. Logout / Sign out
+        if (target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn, [href*="logout"]')) {
           event.preventDefault();
-          teardownVaultSession(true);
+          teardownSession(true);
           return;
         }
-        const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown');
-        if (target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn') && memberMenu) {
+
+        // 2. Member dropdown toggle
+        const memberBtn = target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn, .profile-trigger');
+        const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu');
+        if (memberBtn && memberMenu) {
           event.preventDefault();
           event.stopPropagation();
-          const open = memberMenu.hidden || !memberMenu.classList.contains('open');
-          memberMenu.classList.toggle('open', open);
-          memberMenu.hidden = !open;
+          const shouldOpen = memberMenu.hidden || !memberMenu.classList.contains('open');
+          setDropdownState(memberMenu, shouldOpen);
           return;
         }
+
+        // 3. Search toggle
+        const searchBtn = target.closest('[data-search-toggle], .search-btn, #searchToggleBtn');
         const searchPanel = document.querySelector('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox');
-        if (target.closest('[data-search-toggle], .search-btn, #searchToggleBtn') && searchPanel) {
+        if (searchBtn && searchPanel) {
           event.preventDefault();
           event.stopPropagation();
-          const open = searchPanel.hidden || !searchPanel.classList.contains('open');
-          searchPanel.classList.toggle('open', open);
-          searchPanel.hidden = !open;
+          const shouldOpen = searchPanel.hidden || !searchPanel.classList.contains('open');
+          setDropdownState(searchPanel, shouldOpen);
           searchPanel.querySelector('input')?.focus();
-        }
-      });
-    }
-
-    function installVaultLinkInterceptor() {
-      if (linkInterceptorInstalled) return;
-      linkInterceptorInstalled = true;
-      document.addEventListener('click', async (event) => {
-        if (!currentVaultToken || !window.LLHVault || event.defaultPrevented || event.button !== 0) return;
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-
-        // Allow native <details>/<summary>, buttons, and dropdown toggles to work unimpeded.
-        if (event.target?.closest?.('summary, button, [role="button"], [data-member-toggle], [data-search-toggle]')) {
           return;
         }
 
-        const anchor = event.target?.closest ? event.target.closest('a[href]') : null;
+        // Close open dropdowns when clicking elsewhere
+        if (memberMenu && !target.closest('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu')) {
+          setDropdownState(memberMenu, false);
+        }
+        if (searchPanel && !target.closest('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox')) {
+          setDropdownState(searchPanel, false);
+        }
+
+        if (!currentVaultToken || !window.LLHVault) return;
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+
+        // Let native <details>/<summary> expand/collapse normally
+        if (target.closest('summary')) return;
+
+        // 4. Explicit track / nav buttons (Home, IELTS, French, TCF)
+        const navEl = target.closest('[data-vault-nav], [data-nav], [data-track]');
+        if (navEl) {
+          const navTarget =
+            navEl.getAttribute('data-vault-nav') ||
+            navEl.getAttribute('data-nav') ||
+            navEl.getAttribute('data-track') ||
+            navEl.getAttribute('href') ||
+            '';
+          const resolved = resolveVaultTarget(navTarget, currentRoutePath);
+          if (resolved) {
+            event.preventDefault();
+            setDropdownState(memberMenu, false);
+            await mountVaultRoute(resolved, currentVaultToken);
+            return;
+          }
+        }
+
+        // 5. Anchor links inside vault shell & curriculum pages
+        const anchor = target.closest('a[href]');
         if (!anchor) return;
         const href = anchor.getAttribute('href') || '';
-        if (!href || href.startsWith('#') || anchor.target === '_blank') return;
-
-        const candidates = getCandidateVaultPaths(href, currentRoutePath);
-        if (!candidates.length) return;
+        if (!href || href.startsWith('#') || anchor.target === '_blank' || /^https?:\/\//i.test(href)) {
+          return;
+        }
+        const resolved = resolveVaultTarget(href, currentRoutePath);
+        if (!resolved) return;
 
         event.preventDefault();
-        await mountVaultRoute(candidates[0], currentVaultToken, candidates);
+        setDropdownState(memberMenu, false);
+        await mountVaultRoute(resolved, currentVaultToken);
       });
     }
 
     function installVaultBridge(idToken) {
       if (idToken) currentVaultToken = idToken;
-      installVaultLinkInterceptor();
-      bindVaultHeaderControls();
+      installDelegatedInteractions();
       window.LLHVault = {
         resolveWorkerAssetUrl(relPath) {
-          const norm = normalizeVaultPath(relPath, currentRoutePath) || String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
-          return `${WORKER_ORIGIN}/api/app/${norm}`;
+          const key = resolveVaultTarget(relPath, currentRoutePath) || canonicalizeKey(relPath);
+          return `${WORKER_ORIGIN}/api/app/${key}`;
         },
         getAuthHeader() {
           return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
         },
         async navigate(targetRelPath) {
-          const candidates = getCandidateVaultPaths(targetRelPath, currentRoutePath);
-          await mountVaultRoute(candidates[0] || 'main/home.html', currentVaultToken, candidates);
+          const key = resolveVaultTarget(targetRelPath, currentRoutePath) || 'main/home.html';
+          await mountVaultRoute(key, currentVaultToken);
         },
         logout() {
-          teardownVaultSession(true);
+          teardownSession(true);
         }
       };
     }
 
-    async function fetchVaultBinaryWithCandidates(candidates, idToken) {
+    async function fetchVaultBlob(key, idToken) {
+      const cleanKey = canonicalizeKey(key);
+      if (!cleanKey || failedKeys.has(cleanKey)) {
+        throw new Error(`Vault route unavailable: ${cleanKey}`);
+      }
+      if (binaryCache.has(cleanKey)) {
+        return binaryCache.get(cleanKey);
+      }
+
       let token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
       if (token) currentVaultToken = token;
 
-      let lastErr = null;
-      for (const key of candidates) {
-        let res = await fetch(`${WORKER_ORIGIN}/api/app/${key}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
+      let res = await fetch(`${WORKER_ORIGIN}/api/app/${cleanKey}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
+        cache: 'no-store'
+      });
+
+      if (res.status === 401) {
+        token = (await getCurrentIdToken(true)) || '';
+        currentVaultToken = token;
+        if (!token) {
+          teardownSession(true);
+          throw new Error('Session expired.');
+        }
+        res = await fetch(`${WORKER_ORIGIN}/api/app/${cleanKey}`, {
+          headers: { Authorization: `Bearer ${token}` },
           credentials: 'include',
           cache: 'no-store'
         });
-        if (res.status === 401) {
-          token = (await getCurrentIdToken(true)) || '';
-          currentVaultToken = token;
-          if (!token) {
-            teardownVaultSession(true);
-            throw new Error('Session expired.');
-          }
-          res = await fetch(`${WORKER_ORIGIN}/api/app/${key}`, {
-            headers: { Authorization: `Bearer ${token}` },
-            credentials: 'include',
-            cache: 'no-store'
-          });
-        }
-        if (res.ok) return { key, res };
-        lastErr = new Error(`Vault fetch failed (${res.status}): ${key}`);
       }
-      throw lastErr || new Error('Vault route not found.');
-    }
 
-    async function fetchVaultTextWithCandidates(candidates, idToken) {
-      const { key, res } = await fetchVaultBinaryWithCandidates(candidates, idToken);
-      return { key, text: await res.text() };
+      if (!res.ok) {
+        if (res.status === 404) failedKeys.add(cleanKey);
+        throw new Error(`Vault fetch failed (${res.status}): ${cleanKey}`);
+      }
+
+      const blob = await res.blob();
+      if (cleanKey.startsWith('images/') || cleanKey.startsWith('global/')) {
+        binaryCache.set(cleanKey, blob);
+      }
+      return blob;
     }
 
     async function loadVaultStylesheet(relPath, idToken) {
-      const normalized = String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
-      if (document.querySelector(`style[data-vault-css="${normalized}"]`)) return;
+      const key = canonicalizeKey(relPath);
+      if (!key || document.querySelector(`style[data-vault-css="${key}"]`)) return;
       try {
-        const { text } = await fetchVaultTextWithCandidates([normalized], idToken);
+        const blob = await fetchVaultBlob(key, idToken);
         const style = document.createElement('style');
-        style.setAttribute('data-vault-css', normalized);
-        style.textContent = text;
+        style.setAttribute('data-vault-css', key);
+        style.textContent = await blob.text();
         document.head.appendChild(style);
       } catch (_e) {
-        // Ignore missing optional vault stylesheet
+        // Optional stylesheet
       }
     }
 
-    async function hydrateVaultImagesSafe(rootEl, idToken) {
+    async function hydrateVaultImages(rootEl, idToken) {
       if (!rootEl) return;
       const imgs = Array.from(rootEl.querySelectorAll('img'));
       await Promise.all(
         imgs.map(async (img) => {
-          const rel = img.dataset.vaultImageSrc || normalizeVaultPath(img.getAttribute('src') || '', currentRoutePath);
-          if (!rel) return;
+          const rel = resolveVaultTarget(img.dataset.vaultImageSrc || img.getAttribute('src') || '', currentRoutePath);
+          if (!rel || failedKeys.has(rel)) {
+            img.src = BLANK_IMG;
+            return;
+          }
           try {
-            const { res } = await fetchVaultBinaryWithCandidates([rel], idToken);
-            const blob = await res.blob();
-            const prevUrl = img.dataset.vaultBlobUrl;
-            const nextUrl = URL.createObjectURL(blob);
-            img.src = nextUrl;
-            img.dataset.vaultBlobUrl = nextUrl;
-            if (prevUrl) URL.revokeObjectURL(prevUrl);
+            const blob = await fetchVaultBlob(rel, idToken);
+            const prev = img.dataset.vaultBlobUrl;
+            const next = URL.createObjectURL(blob);
+            img.src = next;
+            img.dataset.vaultBlobUrl = next;
+            if (prev) URL.revokeObjectURL(prev);
           } catch (_e) {
             img.src = BLANK_IMG;
           }
@@ -427,20 +507,17 @@
       };
     }
 
-    async function mountVaultRoute(routePath, idToken, candidateList = null) {
+    async function mountVaultRoute(routePath, idToken) {
       const seq = ++navigationSeq;
       installVaultBridge(idToken);
       await loadVaultStylesheet('global/styles.css', idToken);
 
-      const candidates = candidateList?.length ? candidateList : getCandidateVaultPaths(routePath, currentRoutePath);
+      const resolvedKey = resolveVaultTarget(routePath, currentRoutePath) || 'main/home.html';
       let html = '';
-      let key = candidates[0] || routePath;
-
       try {
-        const loaded = await fetchVaultTextWithCandidates(candidates.length ? candidates : [routePath], idToken);
+        const blob = await fetchVaultBlob(resolvedKey, idToken);
         if (seq !== navigationSeq) return;
-        key = loaded.key;
-        html = loaded.text;
+        html = await blob.text();
       } catch (err) {
         if (seq !== navigationSeq) return;
         const { view } = ensureVaultShell();
@@ -450,7 +527,7 @@
         return;
       }
 
-      currentRoutePath = key;
+      currentRoutePath = resolvedKey;
 
       const doc = new DOMParser().parseFromString(html, 'text/html');
       doc.body.classList.remove('auth-checking');
@@ -482,13 +559,13 @@
       if (!coreScriptsLoaded) {
         for (const relScript of ['global/portal-shell.js', 'global/includes.js', 'global/restrictions.js']) {
           try {
-            const { text } = await fetchVaultTextWithCandidates([relScript], idToken);
+            const blob = await fetchVaultBlob(relScript, idToken);
             if (seq !== navigationSeq) return;
             const s = document.createElement('script');
-            s.textContent = text;
+            s.textContent = await blob.text();
             document.head.appendChild(s);
           } catch (_e) {
-            // Optional core script unavailable
+            // Optional core script
           }
         }
         coreScriptsLoaded = true;
@@ -507,7 +584,7 @@
         window.forceRenderHomeHub();
       }
       deferVaultImages(document.body, currentRoutePath);
-      await hydrateVaultImagesSafe(document.body, idToken);
+      await hydrateVaultImages(document.body, idToken);
 
       if (seq === navigationSeq && header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
         sessionHeaderSnapshot = header.innerHTML;
