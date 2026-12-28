@@ -27,6 +27,61 @@
             confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
           </p>
         </section>
+
+        <section class="track-section" aria-labelledby="ielts-heading">
+          <div class="track-copy">
+            <h2 id="ielts-heading">IELTS Preparation</h2>
+            <p>
+              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
+              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
+              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
+              response.
+            </p>
+            <p>
+              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
+              and audio drills tailored for both Academic and General Training candidates.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
+          </div>
+        </section>
+
+        <section class="track-section reverse" aria-labelledby="french-heading">
+          <div class="track-copy">
+            <h2 id="french-heading">French Language Track</h2>
+            <p>
+              Progress step by step from foundational grammar and everyday sentence patterns to natural
+              comprehension and expression. Explanations are paced for clarity so learners understand why
+              structures work rather than memorizing isolated phrases.
+            </p>
+            <p>
+              Registered students gain access to structured masterclass notes, pronunciation audio, and
+              progressive reading material built to reinforce retention over time.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/french.png" alt="French language learning illustration" />
+          </div>
+        </section>
+
+        <section class="track-section" aria-labelledby="tcf-heading">
+          <div class="track-copy">
+            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
+            <p>
+              Bridge core French skills directly into the pacing, question formats, and high-frequency
+              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
+              inference, and structured written and spoken responses.
+            </p>
+            <p>
+              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
+              plan in one place.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
+          </div>
+        </section>
       </div>
     </main>
 
@@ -40,17 +95,34 @@
     <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
     <div style="padding: 28px 24px 24px;">
       <h2 style="margin-top: 0;">Sign In</h2>
+      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
+        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
+      </p>
       <form id="loginForm" style="display: grid; gap: 12px;">
         <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
           Email
-          <input id="loginEmail" type="email" required autocomplete="email" />
+          <input
+            id="loginEmail"
+            type="email"
+            required
+            autocomplete="email"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
         </label>
         <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
           Password
-          <input id="loginPassword" type="password" required autocomplete="current-password" />
+          <input
+            id="loginPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
         </label>
         <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
-        <button id="loginSubmitBtn" class="btn-signin" type="submit">Sign In</button>
+        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
+          Sign In
+        </button>
       </form>
     </div>
   </dialog>
@@ -397,6 +469,7 @@
         e.preventDefault();
         errorEl.style.display = 'none';
         submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in...';
         try {
           const auth = await signInWithCredentials(emailInput.value, passwordInput.value);
           const token = auth.idToken || (await getCurrentIdToken(false)) || '';
@@ -409,6 +482,7 @@
           openLogin();
         } finally {
           submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign In';
         }
       });
     }
