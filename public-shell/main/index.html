@@ -1,3 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
+  <link rel="stylesheet" href="../global/index-styles.css" />
+</head>
+<body>
+  <div class="page-shell" id="pageShell">
+    <header class="portal-topbar">
+      <div class="portal-topbar-inner">
+        <a class="portal-brand-link" href="./index.html">
+          <img class="portal-brand-logo" src="../images/logo.png" alt="Language Learning Hub logo" />
+          <span class="portal-brand-text">Language Learning Hub</span>
+        </a>
+        <button class="btn-signin" type="button" data-open-login>Sign In</button>
+      </div>
+    </header>
+
+    <main class="portal-main-column">
+      <div class="portal-workspace">
+        <section class="hero">
+          <h1>Structured Exam Preparation for IELTS, French &amp; TCF/TEF</h1>
+          <p>
+            A calm, focused study space designed to take learners from core fundamentals to exam-day
+            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
+          </p>
+        </section>
+
+        <section class="track-section" aria-labelledby="ielts-heading">
+          <div class="track-copy">
+            <h2 id="ielts-heading">IELTS Preparation</h2>
+            <p>
+              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
+              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
+              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
+              response.
+            </p>
+            <p>
+              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
+              and audio drills tailored for both Academic and General Training candidates.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
+          </div>
+        </section>
+
+        <section class="track-section reverse" aria-labelledby="french-heading">
+          <div class="track-copy">
+            <h2 id="french-heading">French Language Track</h2>
+            <p>
+              Progress step by step from foundational grammar and everyday sentence patterns to natural
+              comprehension and expression. Explanations are paced for clarity so learners understand why
+              structures work rather than memorizing isolated phrases.
+            </p>
+            <p>
+              Registered students gain access to structured masterclass notes, pronunciation audio, and
+              progressive reading material built to reinforce retention over time.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/french.png" alt="French language learning illustration" />
+          </div>
+        </section>
+
+        <section class="track-section" aria-labelledby="tcf-heading">
+          <div class="track-copy">
+            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
+            <p>
+              Bridge core French skills directly into the pacing, question formats, and high-frequency
+              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
+              inference, and structured written and spoken responses.
+            </p>
+            <p>
+              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
+              plan in one place.
+            </p>
+          </div>
+          <div class="track-media">
+            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="hub-sticky-footer-inner">
+      &copy; 2026 Language Learning Hub. All rights reserved. &nbsp;|&nbsp;
+      <a href="#top" data-open-login>Sign In</a>
+    </footer>
+  </div>
+
+  <dialog id="loginDialog" aria-label="Sign In">
+    <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
+    <div style="padding: 28px 24px 24px;">
+      <h2 style="margin-top: 0;">Sign In</h2>
+      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
+        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
+      </p>
+      <form id="loginForm" style="display: grid; gap: 12px;">
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Email
+          <input
+            id="loginEmail"
+            type="email"
+            required
+            autocomplete="email"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
+          Password
+          <input
+            id="loginPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
+          />
+        </label>
+        <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
+        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </dialog>
+
   <script type="module">
     import {
       signInWithCredentials,
@@ -7,14 +136,6 @@
 
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-    const dialog = document.getElementById('loginDialog');
-    const shell = document.getElementById('pageShell');
-    const closeBtn = document.getElementById('closeLoginBtn');
-    const form = document.getElementById('loginForm');
-    const emailInput = document.getElementById('loginEmail');
-    const passwordInput = document.getElementById('loginPassword');
-    const errorEl = document.getElementById('loginError');
-    const submitBtn = document.getElementById('loginSubmitBtn');
 
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
@@ -228,60 +349,89 @@
       await mountVaultRoute('main/home.html', idToken);
     }
 
-    function openLogin(event) {
-      if (event) event.preventDefault();
-      errorEl.style.display = 'none';
-      shell.inert = true;
-      shell.setAttribute('aria-hidden', 'true');
-      document.body.classList.add('auth-locked');
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal();
-      } else {
-        dialog.setAttribute('open', '');
+    function initLoginController() {
+      const dialog = document.getElementById('loginDialog');
+      const shell = document.getElementById('pageShell');
+      const closeBtn = document.getElementById('closeLoginBtn');
+      const form = document.getElementById('loginForm');
+      const emailInput = document.getElementById('loginEmail');
+      const passwordInput = document.getElementById('loginPassword');
+      const errorEl = document.getElementById('loginError');
+      const submitBtn = document.getElementById('loginSubmitBtn');
+
+      if (!dialog || !form || !emailInput || !passwordInput || !submitBtn) return;
+
+      function openLogin(event) {
+        if (event) event.preventDefault();
+        if (errorEl) errorEl.style.display = 'none';
+        if (shell) {
+          shell.inert = true;
+          shell.setAttribute('aria-hidden', 'true');
+        }
+        document.body.classList.add('auth-locked');
+        if (typeof dialog.showModal === 'function') {
+          if (!dialog.open) dialog.showModal();
+        } else {
+          dialog.setAttribute('open', '');
+        }
+        emailInput.focus();
       }
-      emailInput.focus();
+
+      function closeLogin() {
+        if (typeof dialog.close === 'function' && dialog.open) {
+          dialog.close();
+        } else {
+          dialog.removeAttribute('open');
+        }
+        if (shell) {
+          shell.inert = false;
+          shell.removeAttribute('aria-hidden');
+        }
+        document.body.classList.remove('auth-locked');
+      }
+
+      document.querySelectorAll('[data-open-login]').forEach((el) => {
+        el.addEventListener('click', openLogin);
+      });
+
+      if (closeBtn) {
+        closeBtn.addEventListener('click', closeLogin);
+      }
+
+      dialog.addEventListener('cancel', (event) => {
+        event.preventDefault();
+      });
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (errorEl) errorEl.style.display = 'none';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in...';
+
+        try {
+          const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
+          const token = authResult.idToken || (await getCurrentIdToken(false)) || '';
+          notifyHostAuthSuccess('/main/index.html');
+          closeLogin();
+          await mountVaultHome(token);
+        } catch (err) {
+          if (errorEl) {
+            errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
+            errorEl.style.display = 'block';
+          }
+          openLogin();
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign In';
+        }
+      });
     }
 
-    function closeLogin() {
-      if (typeof dialog.close === 'function' && dialog.open) {
-        dialog.close();
-      } else {
-        dialog.removeAttribute('open');
-      }
-      shell.inert = false;
-      shell.removeAttribute('aria-hidden');
-      document.body.classList.remove('auth-locked');
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initLoginController, { once: true });
+    } else {
+      initLoginController();
     }
-
-    document.querySelectorAll('[data-open-login]').forEach((el) => {
-      el.addEventListener('click', openLogin);
-    });
-
-    closeBtn.addEventListener('click', closeLogin);
-
-    dialog.addEventListener('cancel', (event) => {
-      event.preventDefault();
-    });
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      errorEl.style.display = 'none';
-      submitBtn.disabled = true;
-      submitBtn.textContent = 'Signing in...';
-
-      try {
-        const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
-        const token = authResult.idToken || (await getCurrentIdToken(false)) || '';
-        notifyHostAuthSuccess('/main/index.html');
-        closeLogin();
-        await mountVaultHome(token);
-      } catch (err) {
-        errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
-        errorEl.style.display = 'block';
-        openLogin();
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Sign In';
-      }
-    });
   </script>
+</body>
+</html>
