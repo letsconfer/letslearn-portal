@@ -144,6 +144,114 @@
     const errorEl = document.getElementById('loginError');
     const submitBtn = document.getElementById('loginSubmitBtn');
 
+    let currentVaultToken = '';
+
+    function normalizeVaultPath(relPath) {
+      return String(relPath || '')
+        .trim()
+        .split('?')[0]
+        .split('#')[0]
+        .replace(/^(\.\/|\.\.\/|\/)+/, '');
+    }
+
+    function installVaultBridge(idToken) {
+      currentVaultToken = idToken || currentVaultToken || '';
+      window.LLHVault = {
+        resolveWorkerAssetUrl(relPath) {
+          const normalized = normalizeVaultPath(relPath);
+          return `${WORKER_ORIGIN}/api/app/${normalized}`;
+        },
+        getAuthHeader() {
+          return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
+        },
+        async navigate(targetRelPath) {
+          const normalized = normalizeVaultPath(targetRelPath) || 'main/home.html';
+          await mountVaultRoute(normalized, currentVaultToken);
+        }
+      };
+    }
+
+    async function fetchVaultText(relPath, idToken) {
+      const normalized = normalizeVaultPath(relPath);
+      const res = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
+        method: 'GET',
+        headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+        credentials: 'include',
+        cache: 'no-store'
+      });
+      if (!res.ok) {
+        throw new Error(`Vault fetch failed (${res.status}): ${normalized}`);
+      }
+      return res.text();
+    }
+
+    async function execVaultScript(code, isModule) {
+      const script = document.createElement('script');
+      if (isModule) script.type = 'module';
+      script.textContent = code;
+      document.head.appendChild(script);
+    }
+
+    async function loadVaultStylesheet(relPath, idToken) {
+      const normalized = normalizeVaultPath(relPath);
+      const marker = `data-vault-css="${normalized}"`;
+      if (document.querySelector(`style[${marker}]`)) return;
+      const css = await fetchVaultText(normalized, idToken);
+      const style = document.createElement('style');
+      style.setAttribute(`data-vault-css`, normalized);
+      style.textContent = css;
+      document.head.appendChild(style);
+    }
+
+    async function mountVaultRoute(routePath, idToken) {
+      installVaultBridge(idToken);
+
+      const html = await fetchVaultText(routePath, idToken);
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      doc.body.classList.remove('auth-checking');
+
+      document.body.className = doc.body.className || 'portal-host-body';
+      document.body.style.visibility = 'visible';
+      document.body.replaceChildren(...doc.body.childNodes);
+
+      // Load core portal stylesheet & scripts explicitly through the Worker so nothing is skipped.
+      await loadVaultStylesheet('global/styles.css', idToken);
+
+      const coreScripts = [
+        'global/portal-shell.js',
+        'global/includes.js',
+        'global/restrictions.js'
+      ];
+
+      for (const relScript of coreScripts) {
+        const code = await fetchVaultText(relScript, idToken);
+        await execVaultScript(code, false);
+      }
+
+      // Run any remaining inline scripts from the gated page (skipping external load-global.js).
+      const pageScripts = Array.from(document.body.querySelectorAll('script'));
+      for (const oldScript of pageScripts) {
+        const src = oldScript.getAttribute('src') || '';
+        const inlineCode = oldScript.textContent || '';
+        oldScript.remove();
+        if (src) continue;
+        if (inlineCode.trim()) {
+          await execVaultScript(inlineCode, oldScript.type === 'module');
+        }
+      }
+
+      if (typeof window.forceRenderHomeHub === 'function') {
+        window.forceRenderHomeHub();
+      }
+      if (typeof window.hydrateVaultImages === 'function') {
+        await window.hydrateVaultImages(document);
+      }
+    }
+
+    async function mountVaultHome(idToken) {
+      await mountVaultRoute('main/home.html', idToken);
+    }
+
     function openLogin(event) {
       if (event) event.preventDefault();
       errorEl.style.display = 'none';
@@ -167,54 +275,6 @@
       shell.inert = false;
       shell.removeAttribute('aria-hidden');
       document.body.classList.remove('auth-locked');
-    }
-
-    async function mountVaultHome(idToken) {
-      const res = await fetch(`${WORKER_ORIGIN}/api/app/home`, {
-        method: 'GET',
-        headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
-        credentials: 'include',
-        cache: 'no-store'
-      });
-
-      if (!res.ok) {
-        throw new Error(`Vault home failed (${res.status})`);
-      }
-
-      const html = await res.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      doc.body.classList.remove('auth-checking');
-
-      document.body.className = doc.body.className || 'portal-host-body';
-      document.body.replaceChildren(...doc.body.childNodes);
-
-      // Remove blocking vault guard script if it only targets direct static paths; Stage 2 aligns load-global.js.
-      const scripts = Array.from(document.body.querySelectorAll('script'));
-      for (const oldScript of scripts) {
-        const src = oldScript.getAttribute('src') || '';
-        oldScript.remove();
-        if (src.endsWith('load-global.js')) continue;
-
-        const s = document.createElement('script');
-        for (const attr of oldScript.attributes) {
-          s.setAttribute(attr.name, attr.value);
-        }
-        if (src) {
-          const normalized = src.replace(/^(\.\/|\.\.\/|\/)+/, '');
-          const r = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
-            headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
-            credentials: 'include',
-            cache: 'no-store'
-          });
-          if (r.ok) {
-            s.textContent = await r.text();
-            document.body.appendChild(s);
-          }
-        } else {
-          s.textContent = oldScript.textContent;
-          document.body.appendChild(s);
-        }
-      }
     }
 
     document.querySelectorAll('[data-open-login]').forEach((el) => {
