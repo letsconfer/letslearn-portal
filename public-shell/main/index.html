@@ -6,7 +6,7 @@
   <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
   <link rel="stylesheet" href="../global/index-styles.css" />
   <style>
-    /* Keep the vault top bar visible above child routes even if a page omits its own header */
+    /* Keep the vault top bar visible above child routes even if a page omits or re-hydrates its header */
     #vaultSessionHeader.portal-topbar {
       display: flex !important;
       visibility: visible !important;
@@ -186,6 +186,7 @@
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
     let sessionHeaderSnapshot = '';
+    let includesSourceCache = '';
     let listenersInstalled = false;
     let coreScriptsLoaded = false;
     let navigationSeq = 0;
@@ -293,6 +294,7 @@
       currentVaultToken = '';
       currentRoutePath = 'main/home.html';
       sessionHeaderSnapshot = '';
+      includesSourceCache = '';
       coreScriptsLoaded = false;
       failedKeys.clear();
       binaryCache.clear();
@@ -526,10 +528,41 @@
       if (!header.innerHTML.trim() || header.offsetHeight === 0) {
         header.innerHTML = sessionHeaderSnapshot;
       }
-      header.querySelectorAll('.member-dropdown, [data-member-menu], #memberDropdown, .search-popover, [data-search-panel], #searchPanel')
+      header
+        .querySelectorAll('.member-dropdown, [data-member-menu], #memberDropdown, .search-popover, [data-search-panel], #searchPanel')
         .forEach((menu) => {
           if (!menu.classList.contains('open')) menu.style.display = 'none';
         });
+    }
+
+    async function rehydrateSharedIncludes(idToken) {
+      const hooks = [
+        window.hydrateIncludes,
+        window.loadHeaderFooter,
+        window.initIncludes,
+        window.renderPortalHeader
+      ];
+      for (const fn of hooks) {
+        if (typeof fn === 'function') {
+          try {
+            await fn();
+          } catch (_e) {
+            // Ignore hook errors
+          }
+        }
+      }
+
+      try {
+        if (!includesSourceCache) {
+          const blob = await fetchVaultBlob('global/includes.js', idToken);
+          includesSourceCache = await blob.text();
+        }
+        if (includesSourceCache) {
+          new Function(includesSourceCache)();
+        }
+      } catch (_e) {
+        // Fallback to captured header snapshot
+      }
     }
 
     async function mountVaultRoute(routePath, idToken) {
@@ -587,8 +620,10 @@
           try {
             const blob = await fetchVaultBlob(relScript, idToken);
             if (seq !== navigationSeq) return;
+            const code = await blob.text();
+            if (relScript === 'global/includes.js') includesSourceCache = code;
             const s = document.createElement('script');
-            s.textContent = await blob.text();
+            s.textContent = code;
             document.head.appendChild(s);
           } catch (_e) {
             // Optional core script
@@ -605,6 +640,7 @@
         document.head.appendChild(s);
       }
 
+      await rehydrateSharedIncludes(idToken);
       restoreHeaderIfClobbered();
       deferVaultImages(document.body, currentRoutePath);
       if (currentRoutePath === 'main/home.html' && typeof window.forceRenderHomeHub === 'function') {
