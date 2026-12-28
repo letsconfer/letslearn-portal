@@ -33,7 +33,7 @@
     <p style="margin: 0 0 18px; color: #525660; font-size: 0.95rem;">
       Authenticate to unlock your private lessons in Language Learning Hub.
     </p>
-    <form id="loginForm" style="display: grid; gap: 12px;">
+    <form id="loginForm" method="post" action="javascript:void(0)" novalidate style="display: grid; gap: 12px;">
       <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
         Email
         <input
@@ -107,9 +107,9 @@
         notifyHostAuthSuccess(safeTarget);
         window.location.replace(safeTarget);
       } catch (err) {
+        console.error('Login error:', err);
         errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
         errorEl.style.display = 'block';
-      } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = 'Sign In';
       }
