@@ -1,15 +1,6 @@
 const GOOGLE_JWKS_URL =
   "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 
-const ALLOWED_VAULT_FOLDERS = new Set([
-  "main",
-  "global",
-  "ielts",
-  "french",
-  "images",
-  "github"
-]);
-
 let jwksCache = { keys: null, expiresAt: 0 };
 
 export default {
@@ -52,7 +43,7 @@ export default {
     }
 
     if (url.pathname === "/api/app/home") {
-      const verified = await requireAuthenticatedRequest(request, env);
+      const verified = await authorizeRequest(request, env);
       if (!verified) {
         return new Response("Unauthorized", {
           status: 401,
@@ -60,30 +51,62 @@ export default {
         });
       }
 
-      const htmlBytes = await fetchVaultFile(env, "content-source/main/home.html");
-      if (!htmlBytes) {
+      const file = await fetchVaultFile(env, "main/home.html");
+      if (!file) {
         return new Response("Not Found", {
           status: 404,
           headers: buildCorsHeaders(origin, allowedOrigins)
         });
       }
 
-      return new Response(htmlBytes, {
+      return new Response(file.buffer, {
         status: 200,
         headers: {
           "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-store",
+          "Cache-Control": "private, no-store",
           ...buildCorsHeaders(origin, allowedOrigins)
         }
       });
     }
 
     if (url.pathname.startsWith("/api/app/")) {
-      return resolveVaultAsset(request, url, env, origin, allowedOrigins);
+      const verified = await authorizeRequest(request, env);
+      if (!verified) {
+        return new Response("Unauthorized", {
+          status: 401,
+          headers: buildCorsHeaders(origin, allowedOrigins)
+        });
+      }
+
+      const rawSubPath = url.pathname.slice("/api/app/".length).replace(/^\/+/, "");
+      const vaultPath = mapAppRouteToVaultPath(rawSubPath);
+      if (!vaultPath || !isSafeVaultPath(vaultPath)) {
+        return new Response("Invalid path", {
+          status: 400,
+          headers: buildCorsHeaders(origin, allowedOrigins)
+        });
+      }
+
+      const file = await fetchVaultFile(env, vaultPath);
+      if (!file) {
+        return new Response("Not Found", {
+          status: 404,
+          headers: buildCorsHeaders(origin, allowedOrigins)
+        });
+      }
+
+      return new Response(file.buffer, {
+        status: 200,
+        headers: {
+          "Content-Type": guessContentType(vaultPath),
+          "Cache-Control": "private, no-store",
+          ...buildCorsHeaders(origin, allowedOrigins)
+        }
+      });
     }
 
     if (url.pathname === "/content") {
-      const verified = await requireAuthenticatedRequest(request, env);
+      const verified = await authorizeRequest(request, env);
       if (!verified) {
         return new Response(JSON.stringify({ error: "Unauthorized" }), {
           status: 401,
@@ -94,7 +117,7 @@ export default {
         });
       }
 
-      const contentPath = url.searchParams.get("path") || "";
+      const contentPath = (url.searchParams.get("path") || "").replace(/^\/+/, "");
       if (!isSafeVaultPath(contentPath)) {
         return new Response(JSON.stringify({ error: "Invalid path" }), {
           status: 400,
@@ -105,8 +128,8 @@ export default {
         });
       }
 
-      const content = await fetchVaultFile(env, contentPath);
-      if (!content) {
+      const file = await fetchVaultFile(env, contentPath);
+      if (!file) {
         return new Response(JSON.stringify({ error: "Not found" }), {
           status: 404,
           headers: {
@@ -116,7 +139,7 @@ export default {
         });
       }
 
-      return new Response(content, {
+      return new Response(file.buffer, {
         status: 200,
         headers: {
           "Content-Type": guessContentType(contentPath),
@@ -133,91 +156,25 @@ export default {
   }
 };
 
-async function requireAuthenticatedRequest(request, env) {
+function mapAppRouteToVaultPath(subPath) {
+  if (!subPath) return "";
+  if (subPath === "home") return "main/home.html";
+  if (
+    subPath.startsWith("global/") ||
+    subPath.startsWith("images/") ||
+    subPath.startsWith("main/") ||
+    subPath.startsWith("french/") ||
+    subPath.startsWith("ielts/")
+  ) {
+    return subPath;
+  }
+  return `main/${subPath}`;
+}
+
+async function authorizeRequest(request, env) {
   const cookieName = env.SESSION_COOKIE_NAME || "llh_session";
   const token = extractBearerOrCookieToken(request, cookieName);
   return verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID);
-}
-
-function isSafeRelativeAsset(assetPath) {
-  if (!assetPath || typeof assetPath !== "string") return false;
-  if (assetPath.startsWith("/") || assetPath.includes("\\")) return false;
-  const parts = assetPath.split("/");
-  return parts.every((p) => p && p !== "." && p !== "..");
-}
-
-function deriveCurrentFolder(request, url) {
-  const appMatch = url.pathname.match(/^\/api\/app\/([^/]+)(?:\/.*)?$/);
-  if (appMatch) {
-    const seg = appMatch[1].toLowerCase();
-    if (seg === "home") return "content-source/main";
-    if (ALLOWED_VAULT_FOLDERS.has(seg)) return `content-source/${seg}`;
-  }
-
-  const referer = request.headers.get("Referer");
-  if (referer) {
-    try {
-      const refUrl = new URL(referer);
-      const refMatch = refUrl.pathname.match(/^\/api\/app\/([^/]+)(?:\/.*)?$/);
-      if (refMatch) {
-        const seg = refMatch[1].toLowerCase();
-        if (seg === "home") return "content-source/main";
-        if (ALLOWED_VAULT_FOLDERS.has(seg)) return `content-source/${seg}`;
-      }
-    } catch (_err) {
-      // Ignore malformed Referer
-    }
-  }
-
-  return "content-source/main";
-}
-
-async function resolveVaultAsset(request, url, env, origin, allowedOrigins) {
-  const verified = await requireAuthenticatedRequest(request, env);
-  if (!verified) {
-    return new Response("Unauthorized", {
-      status: 401,
-      headers: buildCorsHeaders(origin, allowedOrigins)
-    });
-  }
-
-  const rawAsset = url.pathname.replace(/^\/api\/app\//, "");
-  if (!isSafeRelativeAsset(rawAsset)) {
-    return new Response("Invalid asset path", {
-      status: 400,
-      headers: buildCorsHeaders(origin, allowedOrigins)
-    });
-  }
-
-  const currentFolder = deriveCurrentFolder(request, url);
-  const candidates = [
-    `${currentFolder}/${rawAsset}`,
-    `content-source/global/${rawAsset}`,
-    `content-source/images/${rawAsset}`,
-    `content-source/main/${rawAsset}`
-  ];
-  const uniqueCandidates = [...new Set(candidates)];
-
-  for (const vaultPath of uniqueCandidates) {
-    if (!isSafeVaultPath(vaultPath)) continue;
-    const bytes = await fetchVaultFile(env, vaultPath);
-    if (!bytes) continue;
-
-    return new Response(bytes, {
-      status: 200,
-      headers: {
-        "Content-Type": guessContentType(vaultPath),
-        "Cache-Control": "private, max-age=300",
-        "X-Content-Type-Options": "nosniff",
-        ...buildCorsHeaders(origin, allowedOrigins)
-      }
-    });
-  }
-
-  return new Response("Not Found", {
-    status: 404,
-    headers: buildCorsHeaders(origin, allowedOrigins)
-  });
 }
 
 async function handleSessionLogin(request, env, origin, allowedOrigins) {
@@ -314,11 +271,9 @@ function guessContentType(path) {
   if (lower.endsWith(".png")) return "image/png";
   if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
   if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".gif")) return "image/gif";
   if (lower.endsWith(".svg")) return "image/svg+xml";
   if (lower.endsWith(".ico")) return "image/x-icon";
   if (lower.endsWith(".woff2")) return "font/woff2";
-  if (lower.endsWith(".woff")) return "font/woff";
   if (lower.endsWith(".mp3")) return "audio/mpeg";
   if (lower.endsWith(".pdf")) return "application/pdf";
   return "application/octet-stream";
@@ -326,7 +281,7 @@ function guessContentType(path) {
 
 async function fetchVaultFile(env, filePath) {
   const repo = env.VAULT_REPO;
-  const branch = env.VAULT_BRANCH || "main";
+  const branch = env.VAULT_BRANCH || "letslearn";
   const token = env.GITHUB_VAULT_TOKEN;
   if (!repo || !token) return null;
 
@@ -340,7 +295,8 @@ async function fetchVaultFile(env, filePath) {
     }
   });
   if (!res.ok) return null;
-  return res.arrayBuffer();
+  const buffer = await res.arrayBuffer();
+  return { buffer };
 }
 
 async function getGoogleJwks() {
