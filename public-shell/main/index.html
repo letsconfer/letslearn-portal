@@ -27,61 +27,6 @@
             confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
           </p>
         </section>
-
-        <section class="track-section" aria-labelledby="ielts-heading">
-          <div class="track-copy">
-            <h2 id="ielts-heading">IELTS Preparation</h2>
-            <p>
-              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
-              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
-              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
-              response.
-            </p>
-            <p>
-              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
-              and audio drills tailored for both Academic and General Training candidates.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
-          </div>
-        </section>
-
-        <section class="track-section reverse" aria-labelledby="french-heading">
-          <div class="track-copy">
-            <h2 id="french-heading">French Language Track</h2>
-            <p>
-              Progress step by step from foundational grammar and everyday sentence patterns to natural
-              comprehension and expression. Explanations are paced for clarity so learners understand why
-              structures work rather than memorizing isolated phrases.
-            </p>
-            <p>
-              Registered students gain access to structured masterclass notes, pronunciation audio, and
-              progressive reading material built to reinforce retention over time.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/french.png" alt="French language learning illustration" />
-          </div>
-        </section>
-
-        <section class="track-section" aria-labelledby="tcf-heading">
-          <div class="track-copy">
-            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
-            <p>
-              Bridge core French skills directly into the pacing, question formats, and high-frequency
-              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
-              inference, and structured written and spoken responses.
-            </p>
-            <p>
-              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
-              plan in one place.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
-          </div>
-        </section>
       </div>
     </main>
 
@@ -95,34 +40,17 @@
     <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
     <div style="padding: 28px 24px 24px;">
       <h2 style="margin-top: 0;">Sign In</h2>
-      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
-        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
-      </p>
       <form id="loginForm" style="display: grid; gap: 12px;">
         <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
           Email
-          <input
-            id="loginEmail"
-            type="email"
-            required
-            autocomplete="email"
-            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-          />
+          <input id="loginEmail" type="email" required autocomplete="email" />
         </label>
         <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
           Password
-          <input
-            id="loginPassword"
-            type="password"
-            required
-            autocomplete="current-password"
-            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-          />
+          <input id="loginPassword" type="password" required autocomplete="current-password" />
         </label>
         <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
-        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
-          Sign In
-        </button>
+        <button id="loginSubmitBtn" class="btn-signin" type="submit">Sign In</button>
       </form>
     </div>
   </dialog>
@@ -136,74 +64,102 @@
 
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-    const ROOT_PREFIXES = ['images/', 'global/', 'main/', 'french/', 'ielts/'];
+    const ROOT_PREFIXES = ['images/', 'global/', 'main/', 'french/', 'ielts/', 'tcf/'];
+    const FRENCH_SUBFOLDERS = ['basic/', 'a1/', 'a2/', 'b1/', 'b2/', 'resources/'];
+    const IELTS_SUBFOLDERS = ['grammar/', 'reading/', 'writing/', 'speaking/', 'listening/'];
 
     const initialShellHtml = document.getElementById('pageShell')?.outerHTML || '';
     const initialDialogHtml = document.getElementById('loginDialog')?.outerHTML || '';
 
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
+    let sessionHeaderSnapshot = '';
     let linkInterceptorInstalled = false;
     let headerControlsBound = false;
     let coreScriptsLoaded = false;
 
-    function isRootVaultPath(pathStr) {
-      return ROOT_PREFIXES.some((prefix) => pathStr.startsWith(prefix));
+    function collapseSegments(segments) {
+      const out = [];
+      for (const seg of segments) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') out.pop();
+        else out.push(seg);
+      }
+      return out.join('/');
     }
 
-    function normalizeVaultPath(relPath, baseRoute = currentRoutePath) {
+    function getCandidateVaultPaths(relPath, baseRoute = currentRoutePath) {
       const raw = String(relPath || '').trim();
       if (!raw || raw.startsWith('#') || /^(mailto:|tel:|javascript:|data:|blob:)/i.test(raw)) {
-        return '';
+        return [];
       }
+
+      let clean = raw;
       if (/^https?:\/\//i.test(raw)) {
         try {
           const u = new URL(raw);
           if (u.origin === WORKER_ORIGIN && u.pathname.startsWith('/api/app/')) {
-            return u.pathname.replace(/^\/api\/app\//, '').replace(/^\/+/, '');
+            clean = u.pathname.replace(/^\/api\/app\//, '');
+          } else if (u.origin === window.location.origin) {
+            clean = u.pathname;
+          } else {
+            return [];
           }
-          if (u.origin === window.location.origin) {
-            return u.pathname.replace(/^\/+/, '');
-          }
-          return '';
         } catch (_e) {
-          return '';
+          return [];
         }
       }
 
-      const cleanTarget = raw.split('?')[0].split('#')[0].replace(/^\/+/, '');
-      const strippedTarget = cleanTarget.replace(/^(\.\/|\.\.\/)+/, '');
+      clean = clean.split('?')[0].split('#')[0].replace(/^\/+/, '');
+      const stripped = clean.replace(/^(\.\/|\.\.\/)+/, '');
+      const baseDir = String(baseRoute || 'main/home.html').replace(/^\/+/, '').split('/').slice(0, -1);
 
-      if (cleanTarget.startsWith('../') || isRootVaultPath(strippedTarget)) {
-        const resolved = [];
-        for (const seg of strippedTarget.split('/')) {
-          if (!seg || seg === '.') continue;
-          if (seg === '..') resolved.pop();
-          else resolved.push(seg);
-        }
-        return resolved.join('/');
+      const candidates = [];
+      const add = (p) => {
+        const norm = collapseSegments(String(p || '').split('/'))
+          .replace(/^french\/main\//, 'french/')
+          .replace(/^ielts\/main\//, 'ielts/');
+        if (norm && !candidates.includes(norm)) candidates.push(norm);
+      };
+
+      const isFrenchContext = baseRoute.startsWith('french/') || stripped.startsWith('french/');
+      const isIeltsContext = baseRoute.startsWith('ielts/') || stripped.startsWith('ielts/');
+
+      if (FRENCH_SUBFOLDERS.some((f) => stripped.startsWith(f))) {
+        add(`french/${stripped}`);
+      }
+      if (IELTS_SUBFOLDERS.some((f) => stripped.startsWith(f))) {
+        add(`ielts/${stripped}`);
       }
 
-      const baseDir = String(baseRoute || 'main/home.html')
-        .replace(/^\/+/, '')
-        .split('/')
-        .slice(0, -1);
-      const resolved = [];
-      for (const seg of [...baseDir, ...cleanTarget.split('/')]) {
-        if (!seg || seg === '.') continue;
-        if (seg === '..') resolved.pop();
-        else resolved.push(seg);
+      if (ROOT_PREFIXES.some((p) => stripped.startsWith(p))) {
+        add(stripped);
       }
-      return resolved.join('/');
+
+      add([...baseDir, ...clean.split('/')].join('/'));
+      add(stripped);
+
+      if (isFrenchContext && !stripped.startsWith('french/')) {
+        add(`french/${stripped}`);
+      }
+      if (isIeltsContext && !stripped.startsWith('ielts/')) {
+        add(`ielts/${stripped}`);
+      }
+
+      return candidates;
+    }
+
+    function normalizeVaultPath(relPath, baseRoute = currentRoutePath) {
+      const candidates = getCandidateVaultPaths(relPath, baseRoute);
+      return candidates[0] || '';
     }
 
     function deferVaultImages(rootEl, baseRoute = currentRoutePath) {
       if (!rootEl) return;
       rootEl.querySelectorAll('img').forEach((img) => {
-        const currentSrc = img.getAttribute('src') || '';
-        if (/^(blob:|data:)/i.test(currentSrc)) return;
-        const candidate = img.dataset.vaultImageSrc || currentSrc;
-        const normalized = normalizeVaultPath(candidate, baseRoute);
+        const src = img.getAttribute('src') || '';
+        if (/^(blob:|data:)/i.test(src)) return;
+        const normalized = normalizeVaultPath(img.dataset.vaultImageSrc || src, baseRoute);
         if (normalized) {
           img.dataset.vaultImageSrc = normalized;
           img.removeAttribute('onerror');
@@ -212,94 +168,47 @@
       });
     }
 
-    function ensureVaultShell() {
-      let shell = document.getElementById('vaultSessionShell');
-      if (!shell) {
-        shell = document.createElement('div');
-        shell.id = 'vaultSessionShell';
-        shell.className = 'cv-container vault-session-shell';
-        shell.innerHTML = `
-          <header id="vaultSessionHeader" class="portal-topbar vault-session-header"></header>
-          <main id="vaultRouteView" class="portal-main-column vault-route-view" aria-live="polite"></main>
-          <footer id="vaultSessionFooter" class="portal-right-footer vault-session-footer"></footer>
-        `;
-        document.body.replaceChildren(shell);
-      }
-      return {
-        shell,
-        header: document.getElementById('vaultSessionHeader'),
-        view: document.getElementById('vaultRouteView'),
-        footer: document.getElementById('vaultSessionFooter')
-      };
-    }
-
     function teardownVaultSession(openModalAfter = true) {
       currentVaultToken = '';
       currentRoutePath = 'main/home.html';
+      sessionHeaderSnapshot = '';
       coreScriptsLoaded = false;
       window.LLHVault = undefined;
-
       document.body.className = '';
       document.body.style.visibility = 'visible';
       document.body.innerHTML = `${initialShellHtml}\n${initialDialogHtml}`;
       initLoginController();
-
-      if (openModalAfter) {
-        const btn = document.querySelector('[data-open-login]');
-        if (btn) btn.click();
-      }
+      if (openModalAfter) document.querySelector('[data-open-login]')?.click();
     }
 
     function bindVaultHeaderControls() {
       if (headerControlsBound) return;
       headerControlsBound = true;
-
       document.addEventListener('click', (event) => {
-        const target = event.target;
-        if (!target || !target.closest) return;
-
-        // Logout / sign-out triggers
-        const logoutEl = target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn');
-        if (logoutEl) {
+        const target = event.target?.closest ? event.target : null;
+        if (!target) return;
+        if (target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn')) {
           event.preventDefault();
           teardownVaultSession(true);
           return;
         }
-
-        // Member dropdown toggle
-        const memberTrigger = target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn');
         const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown');
-        if (memberTrigger && memberMenu) {
+        if (target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn') && memberMenu) {
           event.preventDefault();
           event.stopPropagation();
-          const willOpen = memberMenu.hidden || !memberMenu.classList.contains('open');
-          memberMenu.classList.toggle('open', willOpen);
-          memberMenu.hidden = !willOpen;
+          const open = memberMenu.hidden || !memberMenu.classList.contains('open');
+          memberMenu.classList.toggle('open', open);
+          memberMenu.hidden = !open;
           return;
         }
-
-        // Search bar/popover toggle
-        const searchTrigger = target.closest('[data-search-toggle], .search-btn, #searchToggleBtn');
         const searchPanel = document.querySelector('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox');
-        if (searchTrigger && searchPanel) {
+        if (target.closest('[data-search-toggle], .search-btn, #searchToggleBtn') && searchPanel) {
           event.preventDefault();
           event.stopPropagation();
-          const willOpen = searchPanel.hidden || !searchPanel.classList.contains('open');
-          searchPanel.classList.toggle('open', willOpen);
-          searchPanel.hidden = !willOpen;
-          const input = searchPanel.querySelector('input[type="search"], input[type="text"]');
-          if (willOpen && input) input.focus();
-          return;
-        }
-
-        // Close open dropdowns on outside click
-        if (memberMenu && !target.closest('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown')) {
-          memberMenu.classList.remove('open');
-          memberMenu.hidden = true;
-        }
-        if (searchPanel && !target.closest('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox')) {
-          searchPanel.classList.remove('open');
-          searchPanel.hidden = true;
+          const open = searchPanel.hidden || !searchPanel.classList.contains('open');
+          searchPanel.classList.toggle('open', open);
+          searchPanel.hidden = !open;
+          searchPanel.querySelector('input')?.focus();
         }
       });
     }
@@ -307,60 +216,35 @@
     function installVaultLinkInterceptor() {
       if (linkInterceptorInstalled) return;
       linkInterceptorInstalled = true;
-
-      document.addEventListener(
-        'click',
-        async (event) => {
-          if (!currentVaultToken || !window.LLHVault) return;
-          if (
-            event.defaultPrevented ||
-            event.button !== 0 ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          ) {
-            return;
-          }
-          const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
-          if (!anchor) return;
-
-          const href = anchor.getAttribute('href') || '';
-          if (!href || href.startsWith('#') || anchor.target === '_blank') return;
-
-          const targetVaultPath = normalizeVaultPath(href, currentRoutePath);
-          if (!targetVaultPath) return;
-
-          event.preventDefault();
-          event.stopPropagation();
-          try {
-            await window.LLHVault.navigate(targetVaultPath);
-          } catch (err) {
-            console.error('[Vault] Navigation failed:', targetVaultPath, err);
-          }
-        },
-        true
-      );
+      document.addEventListener('click', async (event) => {
+        if (!currentVaultToken || !window.LLHVault || event.defaultPrevented || event.button !== 0) return;
+        const anchor = event.target?.closest ? event.target.closest('a[href]') : null;
+        if (!anchor) return;
+        const href = anchor.getAttribute('href') || '';
+        if (!href || href.startsWith('#')) return;
+        const candidates = getCandidateVaultPaths(href, currentRoutePath);
+        if (!candidates.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        await mountVaultRoute(candidates[0], currentVaultToken, candidates);
+      }, true);
     }
 
     function installVaultBridge(idToken) {
       if (idToken) currentVaultToken = idToken;
       installVaultLinkInterceptor();
       bindVaultHeaderControls();
-
       window.LLHVault = {
         resolveWorkerAssetUrl(relPath) {
-          const normalized =
-            normalizeVaultPath(relPath, currentRoutePath) ||
-            String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
-          return `${WORKER_ORIGIN}/api/app/${normalized}`;
+          const norm = normalizeVaultPath(relPath, currentRoutePath) || String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
+          return `${WORKER_ORIGIN}/api/app/${norm}`;
         },
         getAuthHeader() {
           return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
         },
         async navigate(targetRelPath) {
-          const normalized = normalizeVaultPath(targetRelPath, currentRoutePath) || 'main/home.html';
-          await mountVaultRoute(normalized, currentVaultToken);
+          const candidates = getCandidateVaultPaths(targetRelPath, currentRoutePath);
+          await mountVaultRoute(candidates[0] || 'main/home.html', currentVaultToken, candidates);
         },
         logout() {
           teardownVaultSession(true);
@@ -368,129 +252,108 @@
       };
     }
 
-    async function fetchVaultText(relPath, idToken) {
-      const token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
+    async function fetchVaultTextWithCandidates(candidates, idToken) {
+      let token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
       if (token) currentVaultToken = token;
 
-      const normalized =
-        normalizeVaultPath(relPath, currentRoutePath) ||
-        String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
-
-      const res = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
-        method: 'GET',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-        cache: 'no-store'
-      });
-
-      if (res.status === 401) {
-        const freshToken = (await getCurrentIdToken(true)) || '';
-        if (freshToken && freshToken !== token) {
-          currentVaultToken = freshToken;
-          const retry = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
-            method: 'GET',
-            headers: { Authorization: `Bearer ${freshToken}` },
+      let lastErr = null;
+      for (const key of candidates) {
+        let res = await fetch(`${WORKER_ORIGIN}/api/app/${key}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          credentials: 'include',
+          cache: 'no-store'
+        });
+        if (res.status === 401) {
+          token = (await getCurrentIdToken(true)) || '';
+          currentVaultToken = token;
+          if (!token) {
+            teardownVaultSession(true);
+            throw new Error('Session expired.');
+          }
+          res = await fetch(`${WORKER_ORIGIN}/api/app/${key}`, {
+            headers: { Authorization: `Bearer ${token}` },
             credentials: 'include',
             cache: 'no-store'
           });
-          if (retry.ok) return retry.text();
         }
-        teardownVaultSession(true);
-        throw new Error('Session expired. Please sign in again.');
+        if (res.ok) return { key, text: await res.text() };
+        lastErr = new Error(`Vault fetch failed (${res.status}): ${key}`);
       }
+      throw lastErr || new Error('Vault route not found.');
+    }
 
-      if (!res.ok) {
-        throw new Error(`Vault fetch failed (${res.status}): ${normalized}`);
+    function ensureVaultShell() {
+      let shell = document.getElementById('vaultSessionShell');
+      if (!shell) {
+        shell = document.createElement('div');
+        shell.id = 'vaultSessionShell';
+        shell.innerHTML = `
+          <header id="vaultSessionHeader" class="portal-topbar"></header>
+          <main id="vaultRouteView" class="portal-main-column"></main>
+          <footer id="vaultSessionFooter" class="portal-right-footer"></footer>
+        `;
+        document.body.replaceChildren(shell);
       }
-      return res.text();
+      const header = document.getElementById('vaultSessionHeader');
+      if (header && sessionHeaderSnapshot && !header.innerHTML.trim()) {
+        header.innerHTML = sessionHeaderSnapshot;
+      }
+      return {
+        header,
+        view: document.getElementById('vaultRouteView'),
+        footer: document.getElementById('vaultSessionFooter')
+      };
     }
 
-    async function execVaultScript(code, isModule) {
-      const script = document.createElement('script');
-      if (isModule) script.type = 'module';
-      script.textContent = code;
-      document.head.appendChild(script);
-    }
-
-    async function loadVaultStylesheet(relPath, idToken) {
-      const normalized = String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
-      if (document.querySelector(`style[data-vault-css="${normalized}"]`)) return;
-      const css = await fetchVaultText(normalized, idToken);
-      const style = document.createElement('style');
-      style.setAttribute('data-vault-css', normalized);
-      style.textContent = css;
-      document.head.appendChild(style);
-    }
-
-    function cleanupStrayRouteNodes() {
-      document
-        .querySelectorAll('[data-route-overlay], .floating-badge, .tooltip-preview')
-        .forEach((el) => {
-          if (!el.closest('#vaultSessionHeader')) el.remove();
-        });
-    }
-
-    async function mountVaultRoute(routePath, idToken) {
-      currentRoutePath = String(routePath || 'main/home.html').replace(/^(\.\/|\.\.\/|\/)+/, '');
+    async function mountVaultRoute(routePath, idToken, candidateList = null) {
       installVaultBridge(idToken);
+      const candidates = candidateList?.length ? candidateList : getCandidateVaultPaths(routePath, currentRoutePath);
+      const { key, text: html } = await fetchVaultTextWithCandidates(candidates.length ? candidates : [routePath], idToken);
+      currentRoutePath = key;
 
-      const html = await fetchVaultText(currentRoutePath, idToken);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       doc.body.classList.remove('auth-checking');
       deferVaultImages(doc.body, currentRoutePath);
 
       const { header, view, footer } = ensureVaultShell();
-      cleanupStrayRouteNodes();
-
-      document.body.className = doc.body.className || 'portal-host-body';
-      document.body.style.visibility = 'visible';
-
       const incomingHeader = doc.body.querySelector('header, .portal-topbar, #header-container');
       const incomingFooter = doc.body.querySelector('footer, .portal-right-footer, #footer-container');
 
-      if (incomingHeader) {
-        if (!header.dataset.initialized || currentRoutePath === 'main/home.html') {
-          header.innerHTML = incomingHeader.innerHTML;
-          header.dataset.initialized = 'true';
+      if (incomingHeader?.innerHTML.trim()) {
+        if (!sessionHeaderSnapshot || currentRoutePath === 'main/home.html') {
+          sessionHeaderSnapshot = incomingHeader.innerHTML;
         }
+        if (header) header.innerHTML = sessionHeaderSnapshot;
         incomingHeader.remove();
+      } else if (header && sessionHeaderSnapshot) {
+        header.innerHTML = sessionHeaderSnapshot;
       }
 
-      if (incomingFooter) {
-        if (!footer.dataset.initialized || currentRoutePath === 'main/home.html') {
-          footer.innerHTML = incomingFooter.innerHTML;
-          footer.dataset.initialized = 'true';
-        }
+      if (incomingFooter?.innerHTML.trim() && footer) {
+        footer.innerHTML = incomingFooter.innerHTML;
         incomingFooter.remove();
       }
 
       const routeScripts = Array.from(doc.body.querySelectorAll('script'));
       routeScripts.forEach((s) => s.remove());
-
       view.replaceChildren(...doc.body.childNodes);
 
-      await loadVaultStylesheet('global/styles.css', idToken);
-
       if (!coreScriptsLoaded) {
-        const coreScripts = [
-          'global/portal-shell.js',
-          'global/includes.js',
-          'global/restrictions.js'
-        ];
-        for (const relScript of coreScripts) {
-          const code = await fetchVaultText(relScript, idToken);
-          await execVaultScript(code, false);
+        for (const relScript of ['global/portal-shell.js', 'global/includes.js', 'global/restrictions.js']) {
+          const { text } = await fetchVaultTextWithCandidates([relScript], idToken);
+          const s = document.createElement('script');
+          s.textContent = text;
+          document.head.appendChild(s);
         }
         coreScriptsLoaded = true;
       }
 
       for (const oldScript of routeScripts) {
-        const src = oldScript.getAttribute('src') || '';
-        const inlineCode = oldScript.textContent || '';
-        if (src) continue;
-        if (inlineCode.trim()) {
-          await execVaultScript(inlineCode, oldScript.type === 'module');
-        }
+        if (oldScript.getAttribute('src') || !oldScript.textContent.trim()) continue;
+        const s = document.createElement('script');
+        if (oldScript.type === 'module') s.type = 'module';
+        s.textContent = oldScript.textContent;
+        document.head.appendChild(s);
       }
 
       deferVaultImages(document.body, currentRoutePath);
@@ -501,86 +364,51 @@
       if (typeof window.hydrateVaultImages === 'function') {
         await window.hydrateVaultImages(document.body);
       }
-    }
-
-    async function mountVaultHome(idToken) {
-      await mountVaultRoute('main/home.html', idToken);
+      if (header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
+        sessionHeaderSnapshot = header.innerHTML;
+      }
     }
 
     function initLoginController() {
       const dialog = document.getElementById('loginDialog');
       const shell = document.getElementById('pageShell');
-      const closeBtn = document.getElementById('closeLoginBtn');
       const form = document.getElementById('loginForm');
       const emailInput = document.getElementById('loginEmail');
       const passwordInput = document.getElementById('loginPassword');
       const errorEl = document.getElementById('loginError');
       const submitBtn = document.getElementById('loginSubmitBtn');
-
       if (!dialog || !form || !emailInput || !passwordInput || !submitBtn) return;
 
-      function openLogin(event) {
-        if (event) event.preventDefault();
-        if (errorEl) errorEl.style.display = 'none';
-        if (shell) {
-          shell.inert = true;
-          shell.setAttribute('aria-hidden', 'true');
-        }
-        document.body.classList.add('auth-locked');
-        if (typeof dialog.showModal === 'function') {
-          if (!dialog.open) dialog.showModal();
-        } else {
-          dialog.setAttribute('open', '');
-        }
-        emailInput.focus();
-      }
+      const openLogin = (e) => {
+        e?.preventDefault();
+        if (shell) { shell.inert = true; shell.setAttribute('aria-hidden', 'true'); }
+        dialog.showModal?.();
+      };
+      const closeLogin = () => {
+        dialog.close?.();
+        if (shell) { shell.inert = false; shell.removeAttribute('aria-hidden'); }
+      };
 
-      function closeLogin() {
-        if (typeof dialog.close === 'function' && dialog.open) {
-          dialog.close();
-        } else {
-          dialog.removeAttribute('open');
-        }
-        if (shell) {
-          shell.inert = false;
-          shell.removeAttribute('aria-hidden');
-        }
-        document.body.classList.remove('auth-locked');
-      }
+      document.querySelectorAll('[data-open-login]').forEach((el) => el.addEventListener('click', openLogin));
+      document.getElementById('closeLoginBtn')?.addEventListener('click', closeLogin);
+      dialog.addEventListener('cancel', (e) => e.preventDefault());
 
-      document.querySelectorAll('[data-open-login]').forEach((el) => {
-        el.addEventListener('click', openLogin);
-      });
-
-      if (closeBtn) {
-        closeBtn.addEventListener('click', closeLogin);
-      }
-
-      dialog.addEventListener('cancel', (event) => {
-        event.preventDefault();
-      });
-
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        if (errorEl) errorEl.style.display = 'none';
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorEl.style.display = 'none';
         submitBtn.disabled = true;
-        submitBtn.textContent = 'Signing in...';
-
         try {
-          const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
-          const token = authResult.idToken || (await getCurrentIdToken(false)) || '';
+          const auth = await signInWithCredentials(emailInput.value, passwordInput.value);
+          const token = auth.idToken || (await getCurrentIdToken(false)) || '';
           notifyHostAuthSuccess('/main/index.html');
           closeLogin();
-          await mountVaultHome(token);
+          await mountVaultRoute('main/home.html', token);
         } catch (err) {
-          if (errorEl) {
-            errorEl.textContent = err?.message || 'Sign in failed. Please check your email and password.';
-            errorEl.style.display = 'block';
-          }
+          errorEl.textContent = err?.message || 'Sign in failed.';
+          errorEl.style.display = 'block';
           openLogin();
         } finally {
           submitBtn.disabled = false;
-          submitBtn.textContent = 'Sign In';
         }
       });
     }
