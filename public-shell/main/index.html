@@ -5,6 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
   <link rel="stylesheet" href="../global/index-styles.css" />
+  <style>
+    /* Keep the vault top bar visible above child routes even if a page omits its own header */
+    #vaultSessionHeader.portal-topbar {
+      display: flex !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+      position: sticky;
+      top: 0;
+      z-index: 900;
+      background: #ffffff;
+    }
+    #vaultSessionHeader .member-dropdown.open,
+    #vaultSessionHeader [data-member-menu].open,
+    #vaultSessionHeader #memberDropdown.open,
+    #vaultSessionHeader .search-popover.open,
+    #vaultSessionHeader [data-search-panel].open,
+    #vaultSessionHeader #searchPanel.open {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+    }
+  </style>
 </head>
 <body>
   <div class="page-shell" id="pageShell">
@@ -201,7 +223,6 @@
       s = s.split('?')[0].split('#')[0].replace(/^\/+/, '').replace(/^(\.\/|\.\.\/)+/, '');
       s = collapsePath(s.split('/'));
 
-      // Repeatedly strip accidental double-prefixes from any earlier router.
       for (let i = 0; i < 4; i++) {
         const next = s
           .replace(/^main\/(french|ielts|tcf|global|images)\//, '$1/')
@@ -290,7 +311,7 @@
       menu.classList.toggle('show', open);
       menu.classList.toggle('active', open);
       menu.hidden = !open;
-      menu.style.display = open ? 'block' : '';
+      menu.style.display = open ? 'block' : 'none';
     }
 
     function installDelegatedInteractions() {
@@ -301,14 +322,12 @@
         const target = event.target?.closest ? event.target : null;
         if (!target) return;
 
-        // 1. Logout / Sign out
         if (target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn, [href*="logout"]')) {
           event.preventDefault();
           teardownSession(true);
           return;
         }
 
-        // 2. Member dropdown toggle
         const memberBtn = target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn, .profile-trigger');
         const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu');
         if (memberBtn && memberMenu) {
@@ -319,7 +338,6 @@
           return;
         }
 
-        // 3. Search toggle
         const searchBtn = target.closest('[data-search-toggle], .search-btn, #searchToggleBtn');
         const searchPanel = document.querySelector('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox');
         if (searchBtn && searchPanel) {
@@ -331,7 +349,6 @@
           return;
         }
 
-        // Close open dropdowns when clicking elsewhere
         if (memberMenu && !target.closest('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu')) {
           setDropdownState(memberMenu, false);
         }
@@ -343,11 +360,8 @@
         if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
           return;
         }
-
-        // Let native <details>/<summary> expand/collapse normally
         if (target.closest('summary')) return;
 
-        // 4. Explicit track / nav buttons (Home, IELTS, French, TCF)
         const navEl = target.closest('[data-vault-nav], [data-nav], [data-track]');
         if (navEl) {
           const navTarget =
@@ -365,7 +379,6 @@
           }
         }
 
-        // 5. Anchor links inside vault shell & curriculum pages
         const anchor = target.closest('a[href]');
         if (!anchor) return;
         const href = anchor.getAttribute('href') || '';
@@ -507,6 +520,18 @@
       };
     }
 
+    function restoreHeaderIfClobbered() {
+      const { header } = ensureVaultShell();
+      if (!header || !sessionHeaderSnapshot) return;
+      if (!header.innerHTML.trim() || header.offsetHeight === 0) {
+        header.innerHTML = sessionHeaderSnapshot;
+      }
+      header.querySelectorAll('.member-dropdown, [data-member-menu], #memberDropdown, .search-popover, [data-search-panel], #searchPanel')
+        .forEach((menu) => {
+          if (!menu.classList.contains('open')) menu.style.display = 'none';
+        });
+    }
+
     async function mountVaultRoute(routePath, idToken) {
       const seq = ++navigationSeq;
       installVaultBridge(idToken);
@@ -524,6 +549,7 @@
         if (view) {
           view.innerHTML = `<section class="portal-empty-state"><h2>Unable to open page</h2><p>${String(err?.message || 'Route not found.')}</p></section>`;
         }
+        restoreHeaderIfClobbered();
         return;
       }
 
@@ -579,12 +605,14 @@
         document.head.appendChild(s);
       }
 
+      restoreHeaderIfClobbered();
       deferVaultImages(document.body, currentRoutePath);
       if (currentRoutePath === 'main/home.html' && typeof window.forceRenderHomeHub === 'function') {
         window.forceRenderHomeHub();
       }
       deferVaultImages(document.body, currentRoutePath);
       await hydrateVaultImages(document.body, idToken);
+      restoreHeaderIfClobbered();
 
       if (seq === navigationSeq && header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
         sessionHeaderSnapshot = header.innerHTML;
