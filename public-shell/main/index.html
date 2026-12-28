@@ -26,6 +26,19 @@
       visibility: visible !important;
       opacity: 1 !important;
     }
+    /* Ensure fallback modal rendering if showModal() is unavailable or blocked */
+    dialog#loginDialog.fallback-open {
+      display: block;
+      position: fixed;
+      inset: 50% auto auto 50%;
+      transform: translate(-50%, -50%);
+      z-index: 2000;
+      margin: 0;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    }
   </style>
 </head>
 <body>
@@ -149,13 +162,71 @@
     </div>
   </dialog>
 
-  <script type="module">
-    import {
-      signInWithCredentials,
-      getCurrentIdToken,
-      notifyHostAuthSuccess
-    } from '../global/firebase-init.js';
+  <script>
+    // Non-module modal controller so Sign In works even if firebase-init.js fails to load
+    (function () {
+      function showLoginModal() {
+        const dialog = document.getElementById('loginDialog');
+        const shell = document.getElementById('pageShell');
+        if (!dialog) return;
+        if (shell) {
+          shell.inert = true;
+          shell.setAttribute('aria-hidden', 'true');
+        }
+        if (typeof dialog.showModal === 'function' && !dialog.open) {
+          try {
+            dialog.showModal();
+            return;
+          } catch (_e) {
+            // Fallback below
+          }
+        }
+        dialog.setAttribute('open', '');
+        dialog.classList.add('fallback-open');
+      }
 
+      function hideLoginModal() {
+        const dialog = document.getElementById('loginDialog');
+        const shell = document.getElementById('pageShell');
+        if (!dialog) return;
+        if (typeof dialog.close === 'function' && dialog.open) {
+          try {
+            dialog.close();
+          } catch (_e) {
+            // Fallback below
+          }
+        }
+        dialog.removeAttribute('open');
+        dialog.classList.remove('fallback-open');
+        if (shell) {
+          shell.inert = false;
+          shell.removeAttribute('aria-hidden');
+        }
+      }
+
+      window.__LLHLoginModal = { open: showLoginModal, close: hideLoginModal };
+
+      document.addEventListener('click', (event) => {
+        const target = event.target && event.target.closest ? event.target : null;
+        if (!target) return;
+        if (target.closest('[data-open-login]')) {
+          event.preventDefault();
+          showLoginModal();
+        } else if (target.closest('#closeLoginBtn')) {
+          event.preventDefault();
+          hideLoginModal();
+        }
+      });
+
+      document.addEventListener('cancel', (event) => {
+        if (event.target && event.target.id === 'loginDialog') {
+          event.preventDefault();
+        }
+      }, true);
+    })();
+  </script>
+
+  <script type="module">
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
     const WORKER_APP_PREFIX = `${WORKER_ORIGIN}/api/app/`;
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -184,6 +255,7 @@
     const initialShellHtml = document.getElementById('pageShell')?.outerHTML || '';
     const initialDialogHtml = document.getElementById('loginDialog')?.outerHTML || '';
 
+    let firebaseAuthApi = null;
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
     let sessionHeaderSnapshot = '';
@@ -194,6 +266,12 @@
 
     const failedKeys = new Set();
     const binaryCache = new Map();
+
+    async function loadFirebaseAuthApi() {
+      if (firebaseAuthApi) return firebaseAuthApi;
+      firebaseAuthApi = await import('../global/firebase-init.js');
+      return firebaseAuthApi;
+    }
 
     function formatAuthErrorMessage(err) {
       const code = String(err?.code || '').toLowerCase();
@@ -324,7 +402,7 @@
       document.body.style.visibility = 'visible';
       document.body.innerHTML = `${initialShellHtml}\n${initialDialogHtml}`;
       initLoginController();
-      if (openLoginAfter) document.querySelector('[data-open-login]')?.click();
+      if (openLoginAfter) window.__LLHLoginModal?.open();
     }
 
     function setDropdownState(menu, open) {
@@ -340,7 +418,6 @@
       if (listenersInstalled) return;
       listenersInstalled = true;
 
-      // Capture-phase guard: keep search results inside the SPA instead of hitting /api/app/* directly
       document.addEventListener(
         'click',
         async (event) => {
@@ -473,7 +550,8 @@
         return binaryCache.get(cleanKey);
       }
 
-      let token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
+      const authApi = await loadFirebaseAuthApi().catch(() => null);
+      let token = idToken || currentVaultToken || (authApi ? await authApi.getCurrentIdToken(false) : '') || '';
       if (token) currentVaultToken = token;
 
       let res = await fetch(`${WORKER_APP_PREFIX}${cleanKey}`, {
@@ -483,7 +561,7 @@
       });
 
       if (res.status === 401) {
-        token = (await getCurrentIdToken(true)) || '';
+        token = (authApi ? await authApi.getCurrentIdToken(true) : '') || '';
         currentVaultToken = token;
         if (!token) {
           teardownSession(true);
@@ -719,20 +797,48 @@
     }
 
     function initLoginController() {
-      const dialog = document.getElementById('loginDialog');
-      const shell = document.getElementById('pageShell');
       const form = document.getElementById('loginForm');
       const emailInput = document.getElementById('loginEmail');
       const passwordInput = document.getElementById('loginPassword');
       const errorEl = document.getElementById('loginError');
       const submitBtn = document.getElementById('loginSubmitBtn');
-      if (!dialog || !form || !emailInput || !passwordInput || !submitBtn) return;
+      if (!form || !emailInput || !passwordInput || !submitBtn || form.dataset.bound === '1') return;
+      form.dataset.bound = '1';
 
-      const openLogin = (e) => {
-        e?.preventDefault();
-        if (shell) { shell.inert = true; shell.setAttribute('aria-hidden', 'true'); }
-        dialog.showModal?.();
-      };
-      const closeLogin = () => {
-        dialog.close?.();
-        if (shell) { shell.inert = false;
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (errorEl) errorEl.style.display = 'none';
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Signing in...';
+        try {
+          const authApi = await loadFirebaseAuthApi();
+          const auth = await authApi.signInWithCredentials(emailInput.value, passwordInput.value);
+          const token = auth?.idToken || (await authApi.getCurrentIdToken(false)) || '';
+          authApi.notifyHostAuthSuccess?.('/main/index.html');
+          window.__LLHLoginModal?.close();
+          await mountVaultRoute('main/home.html', token);
+        } catch (err) {
+          if (errorEl) {
+            errorEl.textContent = formatAuthErrorMessage(err);
+            errorEl.style.display = 'block';
+          }
+          window.__LLHLoginModal?.open();
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Sign In';
+        }
+      });
+    }
+
+    loadFirebaseAuthApi().catch((err) => {
+      console.warn('[LLH] Firebase auth module failed to preload:', err);
+    });
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initLoginController, { once: true });
+    } else {
+      initLoginController();
+    }
+  </script>
+</body>
+</html>
