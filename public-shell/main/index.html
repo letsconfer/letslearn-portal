@@ -138,9 +138,14 @@
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     const ROOT_PREFIXES = ['images/', 'global/', 'main/', 'french/', 'ielts/'];
 
+    const initialShellHtml = document.getElementById('pageShell')?.outerHTML || '';
+    const initialDialogHtml = document.getElementById('loginDialog')?.outerHTML || '';
+
     let currentVaultToken = '';
     let currentRoutePath = 'main/home.html';
     let linkInterceptorInstalled = false;
+    let headerControlsBound = false;
+    let coreScriptsLoaded = false;
 
     function isRootVaultPath(pathStr) {
       return ROOT_PREFIXES.some((prefix) => pathStr.startsWith(prefix));
@@ -169,17 +174,12 @@
       const cleanTarget = raw.split('?')[0].split('#')[0].replace(/^\/+/, '');
       const strippedTarget = cleanTarget.replace(/^(\.\/|\.\.\/)+/, '');
 
-      // Root-anchored vault assets must never inherit a sub-route directory like main/.
       if (cleanTarget.startsWith('../') || isRootVaultPath(strippedTarget)) {
-        const segments = strippedTarget.split('/');
         const resolved = [];
-        for (const seg of segments) {
+        for (const seg of strippedTarget.split('/')) {
           if (!seg || seg === '.') continue;
-          if (seg === '..') {
-            resolved.pop();
-          } else {
-            resolved.push(seg);
-          }
+          if (seg === '..') resolved.pop();
+          else resolved.push(seg);
         }
         return resolved.join('/');
       }
@@ -188,15 +188,11 @@
         .replace(/^\/+/, '')
         .split('/')
         .slice(0, -1);
-      const segments = [...baseDir, ...cleanTarget.split('/')];
       const resolved = [];
-      for (const seg of segments) {
+      for (const seg of [...baseDir, ...cleanTarget.split('/')]) {
         if (!seg || seg === '.') continue;
-        if (seg === '..') {
-          resolved.pop();
-        } else {
-          resolved.push(seg);
-        }
+        if (seg === '..') resolved.pop();
+        else resolved.push(seg);
       }
       return resolved.join('/');
     }
@@ -216,6 +212,98 @@
       });
     }
 
+    function ensureVaultShell() {
+      let shell = document.getElementById('vaultSessionShell');
+      if (!shell) {
+        shell = document.createElement('div');
+        shell.id = 'vaultSessionShell';
+        shell.className = 'cv-container vault-session-shell';
+        shell.innerHTML = `
+          <header id="vaultSessionHeader" class="portal-topbar vault-session-header"></header>
+          <main id="vaultRouteView" class="portal-main-column vault-route-view" aria-live="polite"></main>
+          <footer id="vaultSessionFooter" class="portal-right-footer vault-session-footer"></footer>
+        `;
+        document.body.replaceChildren(shell);
+      }
+      return {
+        shell,
+        header: document.getElementById('vaultSessionHeader'),
+        view: document.getElementById('vaultRouteView'),
+        footer: document.getElementById('vaultSessionFooter')
+      };
+    }
+
+    function teardownVaultSession(openModalAfter = true) {
+      currentVaultToken = '';
+      currentRoutePath = 'main/home.html';
+      coreScriptsLoaded = false;
+      window.LLHVault = undefined;
+
+      document.body.className = '';
+      document.body.style.visibility = 'visible';
+      document.body.innerHTML = `${initialShellHtml}\n${initialDialogHtml}`;
+      initLoginController();
+
+      if (openModalAfter) {
+        const btn = document.querySelector('[data-open-login]');
+        if (btn) btn.click();
+      }
+    }
+
+    function bindVaultHeaderControls() {
+      if (headerControlsBound) return;
+      headerControlsBound = true;
+
+      document.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!target || !target.closest) return;
+
+        // Logout / sign-out triggers
+        const logoutEl = target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn');
+        if (logoutEl) {
+          event.preventDefault();
+          teardownVaultSession(true);
+          return;
+        }
+
+        // Member dropdown toggle
+        const memberTrigger = target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn');
+        const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown');
+        if (memberTrigger && memberMenu) {
+          event.preventDefault();
+          event.stopPropagation();
+          const willOpen = memberMenu.hidden || !memberMenu.classList.contains('open');
+          memberMenu.classList.toggle('open', willOpen);
+          memberMenu.hidden = !willOpen;
+          return;
+        }
+
+        // Search bar/popover toggle
+        const searchTrigger = target.closest('[data-search-toggle], .search-btn, #searchToggleBtn');
+        const searchPanel = document.querySelector('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox');
+        if (searchTrigger && searchPanel) {
+          event.preventDefault();
+          event.stopPropagation();
+          const willOpen = searchPanel.hidden || !searchPanel.classList.contains('open');
+          searchPanel.classList.toggle('open', willOpen);
+          searchPanel.hidden = !willOpen;
+          const input = searchPanel.querySelector('input[type="search"], input[type="text"]');
+          if (willOpen && input) input.focus();
+          return;
+        }
+
+        // Close open dropdowns on outside click
+        if (memberMenu && !target.closest('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown')) {
+          memberMenu.classList.remove('open');
+          memberMenu.hidden = true;
+        }
+        if (searchPanel && !target.closest('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox')) {
+          searchPanel.classList.remove('open');
+          searchPanel.hidden = true;
+        }
+      });
+    }
+
     function installVaultLinkInterceptor() {
       if (linkInterceptorInstalled) return;
       linkInterceptorInstalled = true;
@@ -224,7 +312,14 @@
         'click',
         async (event) => {
           if (!currentVaultToken || !window.LLHVault) return;
-          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          ) {
             return;
           }
           const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
@@ -251,6 +346,7 @@
     function installVaultBridge(idToken) {
       if (idToken) currentVaultToken = idToken;
       installVaultLinkInterceptor();
+      bindVaultHeaderControls();
 
       window.LLHVault = {
         resolveWorkerAssetUrl(relPath) {
@@ -265,6 +361,9 @@
         async navigate(targetRelPath) {
           const normalized = normalizeVaultPath(targetRelPath, currentRoutePath) || 'main/home.html';
           await mountVaultRoute(normalized, currentVaultToken);
+        },
+        logout() {
+          teardownVaultSession(true);
         }
       };
     }
@@ -296,6 +395,8 @@
           });
           if (retry.ok) return retry.text();
         }
+        teardownVaultSession(true);
+        throw new Error('Session expired. Please sign in again.');
       }
 
       if (!res.ok) {
@@ -321,6 +422,14 @@
       document.head.appendChild(style);
     }
 
+    function cleanupStrayRouteNodes() {
+      document
+        .querySelectorAll('[data-route-overlay], .floating-badge, .tooltip-preview')
+        .forEach((el) => {
+          if (!el.closest('#vaultSessionHeader')) el.remove();
+        });
+    }
+
     async function mountVaultRoute(routePath, idToken) {
       currentRoutePath = String(routePath || 'main/home.html').replace(/^(\.\/|\.\.\/|\/)+/, '');
       installVaultBridge(idToken);
@@ -330,28 +439,54 @@
       doc.body.classList.remove('auth-checking');
       deferVaultImages(doc.body, currentRoutePath);
 
+      const { header, view, footer } = ensureVaultShell();
+      cleanupStrayRouteNodes();
+
       document.body.className = doc.body.className || 'portal-host-body';
       document.body.style.visibility = 'visible';
-      document.body.replaceChildren(...doc.body.childNodes);
+
+      const incomingHeader = doc.body.querySelector('header, .portal-topbar, #header-container');
+      const incomingFooter = doc.body.querySelector('footer, .portal-right-footer, #footer-container');
+
+      if (incomingHeader) {
+        if (!header.dataset.initialized || currentRoutePath === 'main/home.html') {
+          header.innerHTML = incomingHeader.innerHTML;
+          header.dataset.initialized = 'true';
+        }
+        incomingHeader.remove();
+      }
+
+      if (incomingFooter) {
+        if (!footer.dataset.initialized || currentRoutePath === 'main/home.html') {
+          footer.innerHTML = incomingFooter.innerHTML;
+          footer.dataset.initialized = 'true';
+        }
+        incomingFooter.remove();
+      }
+
+      const routeScripts = Array.from(doc.body.querySelectorAll('script'));
+      routeScripts.forEach((s) => s.remove());
+
+      view.replaceChildren(...doc.body.childNodes);
 
       await loadVaultStylesheet('global/styles.css', idToken);
 
-      const coreScripts = [
-        'global/portal-shell.js',
-        'global/includes.js',
-        'global/restrictions.js'
-      ];
-
-      for (const relScript of coreScripts) {
-        const code = await fetchVaultText(relScript, idToken);
-        await execVaultScript(code, false);
+      if (!coreScriptsLoaded) {
+        const coreScripts = [
+          'global/portal-shell.js',
+          'global/includes.js',
+          'global/restrictions.js'
+        ];
+        for (const relScript of coreScripts) {
+          const code = await fetchVaultText(relScript, idToken);
+          await execVaultScript(code, false);
+        }
+        coreScriptsLoaded = true;
       }
 
-      const pageScripts = Array.from(document.body.querySelectorAll('script'));
-      for (const oldScript of pageScripts) {
+      for (const oldScript of routeScripts) {
         const src = oldScript.getAttribute('src') || '';
         const inlineCode = oldScript.textContent || '';
-        oldScript.remove();
         if (src) continue;
         if (inlineCode.trim()) {
           await execVaultScript(inlineCode, oldScript.type === 'module');
