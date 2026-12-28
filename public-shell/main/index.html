@@ -1,132 +1,3 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
-  <link rel="stylesheet" href="../global/index-styles.css" />
-</head>
-<body>
-  <div class="page-shell" id="pageShell">
-    <header class="portal-topbar">
-      <div class="portal-topbar-inner">
-        <a class="portal-brand-link" href="./index.html">
-          <img class="portal-brand-logo" src="../images/logo.png" alt="Language Learning Hub logo" />
-          <span class="portal-brand-text">Language Learning Hub</span>
-        </a>
-        <button class="btn-signin" type="button" data-open-login>Sign In</button>
-      </div>
-    </header>
-
-    <main class="portal-main-column">
-      <div class="portal-workspace">
-        <section class="hero">
-          <h1>Structured Exam Preparation for IELTS, French &amp; TCF/TEF</h1>
-          <p>
-            A calm, focused study space designed to take learners from core fundamentals to exam-day
-            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
-          </p>
-        </section>
-
-        <section class="track-section" aria-labelledby="ielts-heading">
-          <div class="track-copy">
-            <h2 id="ielts-heading">IELTS Preparation</h2>
-            <p>
-              Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
-              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
-              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
-              response.
-            </p>
-            <p>
-              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
-              and audio drills tailored for both Academic and General Training candidates.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
-          </div>
-        </section>
-
-        <section class="track-section reverse" aria-labelledby="french-heading">
-          <div class="track-copy">
-            <h2 id="french-heading">French Language Track</h2>
-            <p>
-              Progress step by step from foundational grammar and everyday sentence patterns to natural
-              comprehension and expression. Explanations are paced for clarity so learners understand why
-              structures work rather than memorizing isolated phrases.
-            </p>
-            <p>
-              Registered students gain access to structured masterclass notes, pronunciation audio, and
-              progressive reading material built to reinforce retention over time.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/french.png" alt="French language learning illustration" />
-          </div>
-        </section>
-
-        <section class="track-section" aria-labelledby="tcf-heading">
-          <div class="track-copy">
-            <h2 id="tcf-heading">TCF / TEF Readiness</h2>
-            <p>
-              Bridge core French skills directly into the pacing, question formats, and high-frequency
-              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
-              inference, and structured written and spoken responses.
-            </p>
-            <p>
-              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
-              plan in one place.
-            </p>
-          </div>
-          <div class="track-media">
-            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
-          </div>
-        </section>
-      </div>
-    </main>
-
-    <footer class="hub-sticky-footer-inner">
-      &copy; 2026 Language Learning Hub. All rights reserved. &nbsp;|&nbsp;
-      <a href="#top" data-open-login>Sign In</a>
-    </footer>
-  </div>
-
-  <dialog id="loginDialog" aria-label="Sign In">
-    <button class="dialog-close" type="button" id="closeLoginBtn" aria-label="Close sign in dialog">&times;</button>
-    <div style="padding: 28px 24px 24px;">
-      <h2 style="margin-top: 0;">Sign In</h2>
-      <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
-        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
-      </p>
-      <form id="loginForm" style="display: grid; gap: 12px;">
-        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
-          Email
-          <input
-            id="loginEmail"
-            type="email"
-            required
-            autocomplete="email"
-            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-          />
-        </label>
-        <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
-          Password
-          <input
-            id="loginPassword"
-            type="password"
-            required
-            autocomplete="current-password"
-            style="padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 0.95rem;"
-          />
-        </label>
-        <p id="loginError" style="display: none; margin: 0; color: #dc2626; font-size: 0.88rem;"></p>
-        <button id="loginSubmitBtn" class="btn-signin" type="submit" style="width: 100%; margin-top: 4px;">
-          Sign In
-        </button>
-      </form>
-    </div>
-  </dialog>
-
   <script type="module">
     import {
       signInWithCredentials,
@@ -146,22 +17,59 @@
     const submitBtn = document.getElementById('loginSubmitBtn');
 
     let currentVaultToken = '';
+    let currentRoutePath = 'main/home.html';
+    let linkInterceptorInstalled = false;
 
-    function normalizeVaultPath(relPath) {
-      return String(relPath || '')
-        .trim()
-        .split('?')[0]
-        .split('#')[0]
-        .replace(/^(\.\/|\.\.\/|\/)+/, '');
+    function normalizeVaultPath(relPath, baseRoute = currentRoutePath) {
+      const raw = String(relPath || '').trim();
+      if (!raw || raw.startsWith('#') || /^(mailto:|tel:|javascript:|data:|blob:)/i.test(raw)) {
+        return '';
+      }
+      if (/^https?:\/\//i.test(raw)) {
+        try {
+          const u = new URL(raw);
+          if (u.origin === WORKER_ORIGIN && u.pathname.startsWith('/api/app/')) {
+            return u.pathname.replace(/^\/api\/app\//, '').replace(/^\/+/, '');
+          }
+          if (u.origin === window.location.origin) {
+            return u.pathname.replace(/^\/+/, '');
+          }
+          return '';
+        } catch (_e) {
+          return '';
+        }
+      }
+
+      const cleanTarget = raw.split('?')[0].split('#')[0];
+      if (cleanTarget.startsWith('/')) {
+        return cleanTarget.replace(/^\/+/, '');
+      }
+
+      const baseDir = String(baseRoute || 'main/home.html')
+        .replace(/^\/+/, '')
+        .split('/')
+        .slice(0, -1);
+      const segments = [...baseDir, ...cleanTarget.split('/')];
+      const resolved = [];
+      for (const seg of segments) {
+        if (!seg || seg === '.') continue;
+        if (seg === '..') {
+          resolved.pop();
+        } else {
+          resolved.push(seg);
+        }
+      }
+      return resolved.join('/');
     }
 
-    function deferVaultImages(rootEl) {
+    function deferVaultImages(rootEl, baseRoute = currentRoutePath) {
       if (!rootEl) return;
       rootEl.querySelectorAll('img').forEach((img) => {
         const currentSrc = img.getAttribute('src') || '';
         if (/^(blob:|data:)/i.test(currentSrc)) return;
-        const normalized = normalizeVaultPath(img.dataset.vaultImageSrc || currentSrc);
-        if (normalized.startsWith('images/')) {
+        const candidate = img.dataset.vaultImageSrc || currentSrc;
+        const normalized = normalizeVaultPath(candidate, baseRoute);
+        if (normalized) {
           img.dataset.vaultImageSrc = normalized;
           img.removeAttribute('onerror');
           img.setAttribute('src', BLANK_IMG);
@@ -169,31 +77,83 @@
       });
     }
 
+    function installVaultLinkInterceptor() {
+      if (linkInterceptorInstalled) return;
+      linkInterceptorInstalled = true;
+
+      document.addEventListener(
+        'click',
+        async (event) => {
+          if (!currentVaultToken || !window.LLHVault) return;
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+            return;
+          }
+          const anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+          if (!anchor) return;
+
+          const href = anchor.getAttribute('href') || '';
+          if (!href || href.startsWith('#') || anchor.target === '_blank') return;
+
+          const targetVaultPath = normalizeVaultPath(href, currentRoutePath);
+          if (!targetVaultPath) return;
+
+          event.preventDefault();
+          event.stopPropagation();
+          try {
+            await window.LLHVault.navigate(targetVaultPath);
+          } catch (err) {
+            console.error('[Vault] Navigation failed:', targetVaultPath, err);
+          }
+        },
+        true
+      );
+    }
+
     function installVaultBridge(idToken) {
-      currentVaultToken = idToken || currentVaultToken || '';
+      if (idToken) currentVaultToken = idToken;
+      installVaultLinkInterceptor();
+
       window.LLHVault = {
         resolveWorkerAssetUrl(relPath) {
-          const normalized = normalizeVaultPath(relPath);
+          const normalized = normalizeVaultPath(relPath, currentRoutePath) || String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
           return `${WORKER_ORIGIN}/api/app/${normalized}`;
         },
         getAuthHeader() {
           return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
         },
         async navigate(targetRelPath) {
-          const normalized = normalizeVaultPath(targetRelPath) || 'main/home.html';
+          const normalized = normalizeVaultPath(targetRelPath, currentRoutePath) || 'main/home.html';
           await mountVaultRoute(normalized, currentVaultToken);
         }
       };
     }
 
     async function fetchVaultText(relPath, idToken) {
-      const normalized = normalizeVaultPath(relPath);
+      const token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
+      if (token) currentVaultToken = token;
+
+      const normalized = String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
       const res = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
         method: 'GET',
-        headers: idToken ? { Authorization: `Bearer ${idToken}` } : {},
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
         cache: 'no-store'
       });
+
+      if (res.status === 401) {
+        const freshToken = (await getCurrentIdToken(true)) || '';
+        if (freshToken && freshToken !== token) {
+          currentVaultToken = freshToken;
+          const retry = await fetch(`${WORKER_ORIGIN}/api/app/${normalized}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${freshToken}` },
+            credentials: 'include',
+            cache: 'no-store'
+          });
+          if (retry.ok) return retry.text();
+        }
+      }
+
       if (!res.ok) {
         throw new Error(`Vault fetch failed (${res.status}): ${normalized}`);
       }
@@ -208,7 +168,7 @@
     }
 
     async function loadVaultStylesheet(relPath, idToken) {
-      const normalized = normalizeVaultPath(relPath);
+      const normalized = String(relPath || '').replace(/^(\.\/|\.\.\/|\/)+/, '');
       if (document.querySelector(`style[data-vault-css="${normalized}"]`)) return;
       const css = await fetchVaultText(normalized, idToken);
       const style = document.createElement('style');
@@ -218,12 +178,13 @@
     }
 
     async function mountVaultRoute(routePath, idToken) {
+      currentRoutePath = String(routePath || 'main/home.html').replace(/^(\.\/|\.\.\/|\/)+/, '');
       installVaultBridge(idToken);
 
-      const html = await fetchVaultText(routePath, idToken);
+      const html = await fetchVaultText(currentRoutePath, idToken);
       const doc = new DOMParser().parseFromString(html, 'text/html');
       doc.body.classList.remove('auth-checking');
-      deferVaultImages(doc.body);
+      deferVaultImages(doc.body, currentRoutePath);
 
       document.body.className = doc.body.className || 'portal-host-body';
       document.body.style.visibility = 'visible';
@@ -253,11 +214,11 @@
         }
       }
 
-      deferVaultImages(document.body);
-      if (typeof window.forceRenderHomeHub === 'function') {
+      deferVaultImages(document.body, currentRoutePath);
+      if (currentRoutePath === 'main/home.html' && typeof window.forceRenderHomeHub === 'function') {
         window.forceRenderHomeHub();
       }
-      deferVaultImages(document.body);
+      deferVaultImages(document.body, currentRoutePath);
       if (typeof window.hydrateVaultImages === 'function') {
         await window.hydrateVaultImages(document.body);
       }
@@ -324,5 +285,3 @@
       }
     });
   </script>
-</body>
-</html>
