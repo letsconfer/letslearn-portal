@@ -157,6 +157,7 @@
     } from '../global/firebase-init.js';
 
     const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
+    const WORKER_APP_PREFIX = `${WORKER_ORIGIN}/api/app/`;
     const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
     const ROUTE_ALIASES = {
@@ -194,6 +195,21 @@
     const failedKeys = new Set();
     const binaryCache = new Map();
 
+    function formatAuthErrorMessage(err) {
+      const code = String(err?.code || '').toLowerCase();
+      const raw = String(err?.message || '');
+      if (
+        code.includes('invalid-credential') ||
+        code.includes('wrong-password') ||
+        code.includes('user-not-found') ||
+        code.includes('invalid-login-credentials') ||
+        /auth\/(invalid-credential|wrong-password|user-not-found|invalid-login-credentials)/i.test(raw)
+      ) {
+        return 'Incorrect Credentials!';
+      }
+      return raw || 'Sign in failed.';
+    }
+
     function collapsePath(segments) {
       const out = [];
       for (const seg of segments) {
@@ -202,6 +218,10 @@
         else out.push(seg);
       }
       return out.join('/');
+    }
+
+    function isWorkerVaultUrl(raw) {
+      return String(raw || '').trim().startsWith(WORKER_APP_PREFIX);
     }
 
     function canonicalizeKey(rawInput) {
@@ -320,6 +340,33 @@
       if (listenersInstalled) return;
       listenersInstalled = true;
 
+      // Capture-phase guard: keep search results inside the SPA instead of hitting /api/app/* directly
+      document.addEventListener(
+        'click',
+        async (event) => {
+          if (!currentVaultToken || !window.LLHVault) return;
+          const target = event.target?.closest ? event.target : null;
+          if (!target) return;
+
+          const anchor = target.closest('a[href]');
+          const href = anchor?.getAttribute('href') || '';
+          const dataUrl =
+            target.getAttribute('data-href') ||
+            target.getAttribute('data-url') ||
+            target.getAttribute('data-route') ||
+            '';
+
+          const workerTarget = isWorkerVaultUrl(href) ? href : isWorkerVaultUrl(dataUrl) ? dataUrl : '';
+          if (workerTarget) {
+            event.preventDefault();
+            event.stopPropagation();
+            const resolved = resolveVaultTarget(workerTarget, currentRoutePath) || 'main/home.html';
+            await mountVaultRoute(resolved, currentVaultToken);
+          }
+        },
+        true
+      );
+
       document.addEventListener('click', async (event) => {
         const target = event.target?.closest ? event.target : null;
         if (!target) return;
@@ -402,7 +449,7 @@
       window.LLHVault = {
         resolveWorkerAssetUrl(relPath) {
           const key = resolveVaultTarget(relPath, currentRoutePath) || canonicalizeKey(relPath);
-          return `${WORKER_ORIGIN}/api/app/${key}`;
+          return `${WORKER_APP_PREFIX}${key}`;
         },
         getAuthHeader() {
           return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
@@ -429,7 +476,7 @@
       let token = idToken || currentVaultToken || (await getCurrentIdToken(false)) || '';
       if (token) currentVaultToken = token;
 
-      let res = await fetch(`${WORKER_ORIGIN}/api/app/${cleanKey}`, {
+      let res = await fetch(`${WORKER_APP_PREFIX}${cleanKey}`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
         cache: 'no-store'
@@ -442,7 +489,7 @@
           teardownSession(true);
           throw new Error('Session expired.');
         }
-        res = await fetch(`${WORKER_ORIGIN}/api/app/${cleanKey}`, {
+        res = await fetch(`${WORKER_APP_PREFIX}${cleanKey}`, {
           headers: { Authorization: `Bearer ${token}` },
           credentials: 'include',
           cache: 'no-store'
@@ -533,6 +580,20 @@
         .forEach((menu) => {
           if (!menu.classList.contains('open')) menu.style.display = 'none';
         });
+    }
+
+    function sanitizeSearchLinks(rootEl) {
+      if (!rootEl) return;
+      rootEl.querySelectorAll('a[href]').forEach((a) => {
+        const href = a.getAttribute('href') || '';
+        if (isWorkerVaultUrl(href)) {
+          const resolved = resolveVaultTarget(href, currentRoutePath);
+          if (resolved) {
+            a.dataset.vaultNav = resolved;
+            a.setAttribute('href', `#vault=${resolved}`);
+          }
+        }
+      });
     }
 
     async function rehydrateSharedIncludes(idToken) {
@@ -642,12 +703,14 @@
 
       await rehydrateSharedIncludes(idToken);
       restoreHeaderIfClobbered();
+      sanitizeSearchLinks(document.body);
       deferVaultImages(document.body, currentRoutePath);
       if (currentRoutePath === 'main/home.html' && typeof window.forceRenderHomeHub === 'function') {
         window.forceRenderHomeHub();
       }
       deferVaultImages(document.body, currentRoutePath);
       await hydrateVaultImages(document.body, idToken);
+      sanitizeSearchLinks(document.body);
       restoreHeaderIfClobbered();
 
       if (seq === navigationSeq && header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
@@ -672,40 +735,4 @@
       };
       const closeLogin = () => {
         dialog.close?.();
-        if (shell) { shell.inert = false; shell.removeAttribute('aria-hidden'); }
-      };
-
-      document.querySelectorAll('[data-open-login]').forEach((el) => el.addEventListener('click', openLogin));
-      document.getElementById('closeLoginBtn')?.addEventListener('click', closeLogin);
-      dialog.addEventListener('cancel', (e) => e.preventDefault());
-
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        errorEl.style.display = 'none';
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Signing in...';
-        try {
-          const auth = await signInWithCredentials(emailInput.value, passwordInput.value);
-          const token = auth.idToken || (await getCurrentIdToken(false)) || '';
-          notifyHostAuthSuccess('/main/index.html');
-          closeLogin();
-          await mountVaultRoute('main/home.html', token);
-        } catch (err) {
-          errorEl.textContent = err?.message || 'Sign in failed.';
-          errorEl.style.display = 'block';
-          openLogin();
-        } finally {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Sign In';
-        }
-      });
-    }
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initLoginController, { once: true });
-    } else {
-      initLoginController();
-    }
-  </script>
-</body>
-</html>
+        if (shell) { shell.inert = false;
