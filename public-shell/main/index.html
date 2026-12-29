@@ -21,10 +21,12 @@
     #vaultSessionHeader #memberDropdown.open,
     #vaultSessionHeader .search-popover.open,
     #vaultSessionHeader [data-search-panel].open,
-    #vaultSessionHeader #searchPanel.open {
+    #vaultSessionHeader #searchPanel.open,
+    #portalSettingsPopover.is-open {
       display: block !important;
       visibility: visible !important;
       opacity: 1 !important;
+      z-index: 9999 !important;
     }
     /* Ensure fallback modal rendering if showModal() is unavailable or blocked */
     dialog#loginDialog.fallback-open {
