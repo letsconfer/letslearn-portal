@@ -4,31 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Language Learning Hub — IELTS, French &amp; TCF/TEF Preparation</title>
-  <link rel="stylesheet" href="../global/index-styles.css" />
+  <link rel="stylesheet" href="/global/index-styles.css" />
   <style>
-    /* Keep the vault top bar visible above child routes even if a page omits or re-hydrates its header */
-    #vaultSessionHeader.portal-topbar {
-      display: flex !important;
-      visibility: visible !important;
-      opacity: 1 !important;
-      position: sticky;
-      top: 0;
-      z-index: 900;
-      background: #ffffff;
-    }
-    #vaultSessionHeader .member-dropdown.open,
-    #vaultSessionHeader [data-member-menu].open,
-    #vaultSessionHeader #memberDropdown.open,
-    #vaultSessionHeader .search-popover.open,
-    #vaultSessionHeader [data-search-panel].open,
-    #vaultSessionHeader #searchPanel.open,
-    #portalSettingsPopover.is-open {
+    #portalSettingsPopover.is-open,
+    #portalSettingsPopover.open {
       display: block !important;
       visibility: visible !important;
       opacity: 1 !important;
       z-index: 9999 !important;
     }
-    /* Ensure fallback modal rendering if showModal() is unavailable or blocked */
     dialog#loginDialog.fallback-open {
       display: block;
       position: fixed;
@@ -47,8 +31,8 @@
   <div class="page-shell" id="pageShell">
     <header class="portal-topbar">
       <div class="portal-topbar-inner">
-        <a class="portal-brand-link" href="./index.html">
-          <img class="portal-brand-logo" src="../images/logo.png" alt="Language Learning Hub logo" />
+        <a class="portal-brand-link" href="/index.html">
+          <img class="portal-brand-logo" src="/images/logo.png" alt="Language Learning Hub logo" />
           <span class="portal-brand-text">Language Learning Hub</span>
         </a>
         <button class="btn-signin" type="button" data-open-login>Sign In</button>
@@ -61,7 +45,8 @@
           <h1>Structured Exam Preparation for IELTS, French &amp; TCF/TEF</h1>
           <p>
             A calm, focused study space designed to take learners from core fundamentals to exam-day
-            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in.
+            confidence. All full lessons, guides, audio tracks, and practice sessions unlock after signing in
+            and approval.
           </p>
         </section>
 
@@ -70,17 +55,15 @@
             <h2 id="ielts-heading">IELTS Preparation</h2>
             <p>
               Build consistent band-score performance across Listening, Reading, Writing, and Speaking with
-              clear structural templates, vocabulary framing, and timed practice habits. Instead of cramming
-              disconnected tips, each module focuses on how examiners evaluate coherence, accuracy, and task
-              response.
+              clear structural templates, vocabulary framing, and timed practice habits.
             </p>
             <p>
-              Inside the member area, learners work through guided breakdowns, downloadable reference sheets,
-              and audio drills tailored for both Academic and General Training candidates.
+              Approved members work through guided breakdowns, downloadable reference sheets, and audio drills
+              tailored for both Academic and General Training candidates.
             </p>
           </div>
           <div class="track-media">
-            <img src="../images/ielts.png" alt="IELTS exam preparation illustration" />
+            <img src="/images/ielts.png" alt="IELTS exam preparation illustration" />
           </div>
         </section>
 
@@ -89,16 +72,15 @@
             <h2 id="french-heading">French Language Track</h2>
             <p>
               Progress step by step from foundational grammar and everyday sentence patterns to natural
-              comprehension and expression. Explanations are paced for clarity so learners understand why
-              structures work rather than memorizing isolated phrases.
+              comprehension and expression.
             </p>
             <p>
-              Registered students gain access to structured masterclass notes, pronunciation audio, and
-              progressive reading material built to reinforce retention over time.
+              Approved students gain access to structured masterclass notes, pronunciation audio, and
+              progressive reading material.
             </p>
           </div>
           <div class="track-media">
-            <img src="../images/french.png" alt="French language learning illustration" />
+            <img src="/images/french.png" alt="French language learning illustration" />
           </div>
         </section>
 
@@ -107,16 +89,15 @@
             <h2 id="tcf-heading">TCF / TEF Readiness</h2>
             <p>
               Bridge core French skills directly into the pacing, question formats, and high-frequency
-              themes tested in TCF and TEF examinations. Emphasis stays on listening stamina, rapid reading
-              inference, and structured written and spoken responses.
+              themes tested in TCF and TEF examinations.
             </p>
             <p>
-              Once signed in, you can pair exam-focused PDFs and audio sets with your broader French study
-              plan in one place.
+              Once signed in and approved, you can pair exam-focused PDFs and audio sets with your broader
+              French study plan in one place.
             </p>
           </div>
           <div class="track-media">
-            <img src="../images/tcf.png" alt="TCF and TEF exam readiness illustration" />
+            <img src="/images/tcf.png" alt="TCF and TEF exam readiness illustration" />
           </div>
         </section>
       </div>
@@ -133,7 +114,7 @@
     <div style="padding: 28px 24px 24px;">
       <h2 style="margin-top: 0;">Sign In</h2>
       <p style="margin: 0 0 18px; color: #64748b; font-size: 0.95rem;">
-        Enter your account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
+        Enter your approved account credentials to unlock IELTS, French &amp; TCF/TEF lessons.
       </p>
       <form id="loginForm" style="display: grid; gap: 12px;">
         <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
@@ -165,7 +146,6 @@
   </dialog>
 
   <script>
-    // Non-module modal controller so Sign In works even if firebase-init.js fails to load
     (function () {
       function showLoginModal() {
         const dialog = document.getElementById('loginDialog');
@@ -179,9 +159,7 @@
           try {
             dialog.showModal();
             return;
-          } catch (_e) {
-            // Fallback below
-          }
+          } catch (_e) {}
         }
         dialog.setAttribute('open', '');
         dialog.classList.add('fallback-open');
@@ -194,9 +172,7 @@
         if (typeof dialog.close === 'function' && dialog.open) {
           try {
             dialog.close();
-          } catch (_e) {
-            // Fallback below
-          }
+          } catch (_e) {}
         }
         dialog.removeAttribute('open');
         dialog.classList.remove('fallback-open');
@@ -229,51 +205,13 @@
   </script>
 
   <script type="module">
-    const WORKER_ORIGIN = 'https://llh-auth-gate.learnaiwithvs.workers.dev';
-    const WORKER_APP_PREFIX = `${WORKER_ORIGIN}/api/app/`;
-    const BLANK_IMG = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    import { signInWithCredentials, getCurrentIdToken } from '/global/firebase-init.js';
 
-    const ROUTE_ALIASES = {
-      'home': 'main/home.html',
-      'home.html': 'main/home.html',
-      'main/home.html': 'main/home.html',
-      'main/homepage.html': 'main/homepage.html',
-      'ielts': 'ielts/main/ilanguage.html',
-      'ielts/home.html': 'ielts/main/ilanguage.html',
-      'ielts/main/ilanguage.html': 'ielts/main/ilanguage.html',
-      'ilanguage.html': 'ielts/main/ilanguage.html',
-      'french': 'french/main/flanguage.html',
-      'french/home.html': 'french/main/flanguage.html',
-      'french/main/flanguage.html': 'french/main/flanguage.html',
-      'flanguage.html': 'french/main/flanguage.html',
-      'tcf': 'tcf/main/tcf.html',
-      'tcf/home.html': 'tcf/main/tcf.html',
-      'tcf/main/tcf.html': 'tcf/main/tcf.html'
-    };
-
-    const FRENCH_FOLDERS = ['basic/', 'a1/', 'a2/', 'b1/', 'b2/', 'resources/', 'main/'];
-    const IELTS_FOLDERS = ['grammar/', 'reading/', 'writing/', 'speaking/', 'listening/', 'main/'];
-
-    const initialShellHtml = document.getElementById('pageShell')?.outerHTML || '';
-    const initialDialogHtml = document.getElementById('loginDialog')?.outerHTML || '';
-
-    let firebaseAuthApi = null;
-    let currentVaultToken = '';
-    let currentRoutePath = 'main/home.html';
-    let sessionHeaderSnapshot = '';
-    let includesSourceCache = '';
-    let listenersInstalled = false;
-    let coreScriptsLoaded = false;
-    let navigationSeq = 0;
-
-    const failedKeys = new Set();
-    const binaryCache = new Map();
-
-    async function loadFirebaseAuthApi() {
-      if (firebaseAuthApi) return firebaseAuthApi;
-      firebaseAuthApi = await import('../global/firebase-init.js');
-      return firebaseAuthApi;
-    }
+    const form = document.getElementById('loginForm');
+    const emailInput = document.getElementById('loginEmail');
+    const passwordInput = document.getElementById('loginPassword');
+    const errorEl = document.getElementById('loginError');
+    const submitBtn = document.getElementById('loginSubmitBtn');
 
     function formatAuthErrorMessage(err) {
       const code = String(err?.code || '').toLowerCase();
@@ -290,535 +228,29 @@
       return raw || 'Sign in failed.';
     }
 
-    function collapsePath(segments) {
-      const out = [];
-      for (const seg of segments) {
-        if (!seg || seg === '.') continue;
-        if (seg === '..') out.pop();
-        else out.push(seg);
-      }
-      return out.join('/');
-    }
-
-    function isWorkerVaultUrl(raw) {
-      return String(raw || '').trim().startsWith(WORKER_APP_PREFIX);
-    }
-
-    function canonicalizeKey(rawInput) {
-      let s = String(rawInput || '').trim();
-      if (!s) return '';
-      if (/^https?:\/\//i.test(s)) {
-        try {
-          const u = new URL(s);
-          if (u.origin === WORKER_ORIGIN && u.pathname.startsWith('/api/app/')) {
-            s = u.pathname.replace(/^\/api\/app\//, '');
-          } else if (u.origin === window.location.origin) {
-            s = u.pathname;
-          } else {
-            return '';
-          }
-        } catch (_e) {
-          return '';
-        }
-      }
-      s = s.split('?')[0].split('#')[0].replace(/^\/+/, '').replace(/^(\.\/|\.\.\/)+/, '');
-      s = collapsePath(s.split('/'));
-
-      for (let i = 0; i < 4; i++) {
-        const next = s
-          .replace(/^main\/(french|ielts|tcf|global|images)\//, '$1/')
-          .replace(/^french\/main\/(french|basic|a1|a2|b1|b2|resources)\//, (m, sub) =>
-            sub === 'french' ? 'french/' : `french/${sub}/`
-          )
-          .replace(/^ielts\/main\/(ielts|grammar|reading|writing|speaking|listening)\//, (m, sub) =>
-            sub === 'ielts' ? 'ielts/' : `ielts/${sub}/`
-          )
-          .replace(/^french\/french\//, 'french/')
-          .replace(/^ielts\/ielts\//, 'ielts/')
-          .replace(/^main\/main\//, 'main/');
-        if (next === s) break;
-        s = next;
-      }
-
-      const lower = s.toLowerCase();
-      if (ROUTE_ALIASES[lower]) return ROUTE_ALIASES[lower];
-      return s;
-    }
-
-    function resolveVaultTarget(hrefOrRoute, baseRoute = currentRoutePath) {
-      const raw = String(hrefOrRoute || '').trim();
-      if (!raw || raw.startsWith('#') || /^(mailto:|tel:|javascript:|data:|blob:)/i.test(raw)) {
-        return '';
-      }
-      const key = canonicalizeKey(raw);
-      if (!key) return '';
-
-      if (
-        key.startsWith('images/') ||
-        key.startsWith('global/') ||
-        key.startsWith('main/') ||
-        key.startsWith('french/') ||
-        key.startsWith('ielts/') ||
-        key.startsWith('tcf/')
-      ) {
-        return key;
-      }
-
-      if (baseRoute.startsWith('french/') && FRENCH_FOLDERS.some((f) => key.startsWith(f))) {
-        return canonicalizeKey(`french/${key}`);
-      }
-      if (baseRoute.startsWith('ielts/') && IELTS_FOLDERS.some((f) => key.startsWith(f))) {
-        return canonicalizeKey(`ielts/${key}`);
-      }
-
-      const baseDir = canonicalizeKey(baseRoute).split('/').slice(0, -1);
-      return canonicalizeKey([...baseDir, key].join('/'));
-    }
-
-    function deferVaultImages(rootEl, baseRoute = currentRoutePath) {
-      if (!rootEl) return;
-      rootEl.querySelectorAll('img').forEach((img) => {
-        const src = img.getAttribute('src') || '';
-        if (/^(blob:|data:)/i.test(src)) return;
-        const rel = resolveVaultTarget(img.dataset.vaultImageSrc || src, baseRoute);
-        if (rel) {
-          img.dataset.vaultImageSrc = rel;
-          img.removeAttribute('onerror');
-          img.setAttribute('src', BLANK_IMG);
-        }
-      });
-    }
-
-    function teardownSession(openLoginAfter = true) {
-      navigationSeq += 1;
-      currentVaultToken = '';
-      currentRoutePath = 'main/home.html';
-      sessionHeaderSnapshot = '';
-      includesSourceCache = '';
-      coreScriptsLoaded = false;
-      failedKeys.clear();
-      binaryCache.clear();
-      window.LLHVault = undefined;
-      document.querySelectorAll('style[data-vault-css]').forEach((s) => s.remove());
-      document.body.className = '';
-      document.body.style.visibility = 'visible';
-      document.body.innerHTML = `${initialShellHtml}\n${initialDialogHtml}`;
-      initLoginController();
-      if (openLoginAfter) window.__LLHLoginModal?.open();
-    }
-
-    function setDropdownState(menu, open) {
-      if (!menu) return;
-      menu.classList.toggle('open', open);
-      menu.classList.toggle('show', open);
-      menu.classList.toggle('active', open);
-      menu.hidden = !open;
-      menu.style.display = open ? 'block' : 'none';
-    }
-
-    function installDelegatedInteractions() {
-      if (listenersInstalled) return;
-      listenersInstalled = true;
-
-      document.addEventListener(
-        'click',
-        async (event) => {
-          if (!currentVaultToken || !window.LLHVault) return;
-          const target = event.target?.closest ? event.target : null;
-          if (!target) return;
-
-          const anchor = target.closest('a[href]');
-          const href = anchor?.getAttribute('href') || '';
-          const dataUrl =
-            target.getAttribute('data-href') ||
-            target.getAttribute('data-url') ||
-            target.getAttribute('data-route') ||
-            '';
-
-          const workerTarget = isWorkerVaultUrl(href) ? href : isWorkerVaultUrl(dataUrl) ? dataUrl : '';
-          if (workerTarget) {
-            event.preventDefault();
-            event.stopPropagation();
-            const resolved = resolveVaultTarget(workerTarget, currentRoutePath) || 'main/home.html';
-            await mountVaultRoute(resolved, currentVaultToken);
-          }
-        },
-        true
-      );
-
-      document.addEventListener('click', async (event) => {
-        const target = event.target?.closest ? event.target : null;
-        if (!target) return;
-
-        if (target.closest('[data-logout], [data-sign-out], #logoutBtn, #signOutBtn, [href*="logout"]')) {
-          event.preventDefault();
-          teardownSession(true);
-          return;
-        }
-
-        const memberBtn = target.closest('[data-member-toggle], .member-btn, #memberMenuBtn, .user-menu-btn, .profile-trigger');
-        const memberMenu = document.querySelector('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu');
-        if (memberBtn && memberMenu) {
-          event.preventDefault();
-          event.stopPropagation();
-          const shouldOpen = memberMenu.hidden || !memberMenu.classList.contains('open');
-          setDropdownState(memberMenu, shouldOpen);
-          return;
-        }
-
-        const searchBtn = target.closest('[data-search-toggle], .search-btn, #searchToggleBtn');
-        const searchPanel = document.querySelector('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox');
-        if (searchBtn && searchPanel) {
-          event.preventDefault();
-          event.stopPropagation();
-          const shouldOpen = searchPanel.hidden || !searchPanel.classList.contains('open');
-          setDropdownState(searchPanel, shouldOpen);
-          searchPanel.querySelector('input')?.focus();
-          return;
-        }
-
-        if (memberMenu && !target.closest('[data-member-menu], .member-dropdown, #memberDropdown, .user-dropdown, .profile-menu')) {
-          setDropdownState(memberMenu, false);
-        }
-        if (searchPanel && !target.closest('[data-search-panel], .search-popover, #searchPanel, #portalSearchBox')) {
-          setDropdownState(searchPanel, false);
-        }
-
-        if (!currentVaultToken || !window.LLHVault) return;
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-          return;
-        }
-        if (target.closest('summary')) return;
-
-        const navEl = target.closest('[data-vault-nav], [data-nav], [data-track]');
-        if (navEl) {
-          const navTarget =
-            navEl.getAttribute('data-vault-nav') ||
-            navEl.getAttribute('data-nav') ||
-            navEl.getAttribute('data-track') ||
-            navEl.getAttribute('href') ||
-            '';
-          const resolved = resolveVaultTarget(navTarget, currentRoutePath);
-          if (resolved) {
-            event.preventDefault();
-            setDropdownState(memberMenu, false);
-            await mountVaultRoute(resolved, currentVaultToken);
-            return;
-          }
-        }
-
-        const anchor = target.closest('a[href]');
-        if (!anchor) return;
-        const href = anchor.getAttribute('href') || '';
-        if (!href || href.startsWith('#') || anchor.target === '_blank' || /^https?:\/\//i.test(href)) {
-          return;
-        }
-        const resolved = resolveVaultTarget(href, currentRoutePath);
-        if (!resolved) return;
-
-        event.preventDefault();
-        setDropdownState(memberMenu, false);
-        await mountVaultRoute(resolved, currentVaultToken);
-      });
-    }
-
-    function installVaultBridge(idToken) {
-      if (idToken) currentVaultToken = idToken;
-      installDelegatedInteractions();
-      window.LLHVault = {
-        resolveWorkerAssetUrl(relPath) {
-          const key = resolveVaultTarget(relPath, currentRoutePath) || canonicalizeKey(relPath);
-          return `${WORKER_APP_PREFIX}${key}`;
-        },
-        getAuthHeader() {
-          return currentVaultToken ? { Authorization: `Bearer ${currentVaultToken}` } : {};
-        },
-        async navigate(targetRelPath) {
-          const key = resolveVaultTarget(targetRelPath, currentRoutePath) || 'main/home.html';
-          await mountVaultRoute(key, currentVaultToken);
-        },
-        logout() {
-          teardownSession(true);
-        }
-      };
-    }
-
-    async function fetchVaultBlob(key, idToken) {
-      const cleanKey = canonicalizeKey(key);
-      if (!cleanKey || failedKeys.has(cleanKey)) {
-        throw new Error(`Vault route unavailable: ${cleanKey}`);
-      }
-      if (binaryCache.has(cleanKey)) {
-        return binaryCache.get(cleanKey);
-      }
-
-      const authApi = await loadFirebaseAuthApi().catch(() => null);
-      let token = idToken || currentVaultToken || (authApi ? await authApi.getCurrentIdToken(false) : '') || '';
-      if (token) currentVaultToken = token;
-
-      let res = await fetch(`${WORKER_APP_PREFIX}${cleanKey}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        credentials: 'include',
-        cache: 'no-store'
-      });
-
-      if (res.status === 401) {
-        token = (authApi ? await authApi.getCurrentIdToken(true) : '') || '';
-        currentVaultToken = token;
-        if (!token) {
-          teardownSession(true);
-          throw new Error('Session expired.');
-        }
-        res = await fetch(`${WORKER_APP_PREFIX}${cleanKey}`, {
-          headers: { Authorization: `Bearer ${token}` },
-          credentials: 'include',
-          cache: 'no-store'
-        });
-      }
-
-      if (!res.ok) {
-        if (res.status === 404) failedKeys.add(cleanKey);
-        throw new Error(`Vault fetch failed (${res.status}): ${cleanKey}`);
-      }
-
-      const blob = await res.blob();
-      if (cleanKey.startsWith('images/') || cleanKey.startsWith('global/')) {
-        binaryCache.set(cleanKey, blob);
-      }
-      return blob;
-    }
-
-    async function loadVaultStylesheet(relPath, idToken) {
-      const key = canonicalizeKey(relPath);
-      if (!key || document.querySelector(`style[data-vault-css="${key}"]`)) return;
-      try {
-        const blob = await fetchVaultBlob(key, idToken);
-        const style = document.createElement('style');
-        style.setAttribute('data-vault-css', key);
-        style.textContent = await blob.text();
-        document.head.appendChild(style);
-      } catch (_e) {
-        // Optional stylesheet
-      }
-    }
-
-    async function hydrateVaultImages(rootEl, idToken) {
-      if (!rootEl) return;
-      const imgs = Array.from(rootEl.querySelectorAll('img'));
-      await Promise.all(
-        imgs.map(async (img) => {
-          const rel = resolveVaultTarget(img.dataset.vaultImageSrc || img.getAttribute('src') || '', currentRoutePath);
-          if (!rel || failedKeys.has(rel)) {
-            img.src = BLANK_IMG;
-            return;
-          }
-          try {
-            const blob = await fetchVaultBlob(rel, idToken);
-            const prev = img.dataset.vaultBlobUrl;
-            const next = URL.createObjectURL(blob);
-            img.src = next;
-            img.dataset.vaultBlobUrl = next;
-            if (prev) URL.revokeObjectURL(prev);
-          } catch (_e) {
-            img.src = BLANK_IMG;
-          }
-        })
-      );
-    }
-
-    function ensureVaultShell() {
-      let shell = document.getElementById('vaultSessionShell');
-      if (!shell) {
-        shell = document.createElement('div');
-        shell.id = 'vaultSessionShell';
-        shell.innerHTML = `
-          <header id="vaultSessionHeader" class="portal-topbar"></header>
-          <main id="vaultRouteView" class="portal-main-column"></main>
-          <footer id="vaultSessionFooter" class="portal-right-footer"></footer>
-        `;
-        document.body.replaceChildren(shell);
-      }
-      const header = document.getElementById('vaultSessionHeader');
-      if (header && sessionHeaderSnapshot && !header.innerHTML.trim()) {
-        header.innerHTML = sessionHeaderSnapshot;
-      }
-      return {
-        header,
-        view: document.getElementById('vaultRouteView'),
-        footer: document.getElementById('vaultSessionFooter')
-      };
-    }
-
-    function restoreHeaderIfClobbered() {
-      const { header } = ensureVaultShell();
-      if (!header || !sessionHeaderSnapshot) return;
-      if (!header.innerHTML.trim() || header.offsetHeight === 0) {
-        header.innerHTML = sessionHeaderSnapshot;
-      }
-      header
-        .querySelectorAll('.member-dropdown, [data-member-menu], #memberDropdown, .search-popover, [data-search-panel], #searchPanel')
-        .forEach((menu) => {
-          if (!menu.classList.contains('open')) menu.style.display = 'none';
-        });
-    }
-
-    function sanitizeSearchLinks(rootEl) {
-      if (!rootEl) return;
-      rootEl.querySelectorAll('a[href]').forEach((a) => {
-        const href = a.getAttribute('href') || '';
-        if (isWorkerVaultUrl(href)) {
-          const resolved = resolveVaultTarget(href, currentRoutePath);
-          if (resolved) {
-            a.dataset.vaultNav = resolved;
-            a.setAttribute('href', `#vault=${resolved}`);
-          }
-        }
-      });
-    }
-
-    async function rehydrateSharedIncludes(idToken) {
-      const hooks = [
-        window.hydrateIncludes,
-        window.loadHeaderFooter,
-        window.initIncludes,
-        window.renderPortalHeader
-      ];
-      for (const fn of hooks) {
-        if (typeof fn === 'function') {
-          try {
-            await fn();
-          } catch (_e) {
-            // Ignore hook errors
-          }
-        }
-      }
-
-      try {
-        if (!includesSourceCache) {
-          const blob = await fetchVaultBlob('global/includes.js', idToken);
-          includesSourceCache = await blob.text();
-        }
-        if (includesSourceCache) {
-          new Function(includesSourceCache)();
-        }
-      } catch (_e) {
-        // Fallback to captured header snapshot
-      }
-    }
-
-    async function mountVaultRoute(routePath, idToken) {
-      const seq = ++navigationSeq;
-      installVaultBridge(idToken);
-      await loadVaultStylesheet('global/styles.css', idToken);
-
-      const resolvedKey = resolveVaultTarget(routePath, currentRoutePath) || 'main/home.html';
-      let html = '';
-      try {
-        const blob = await fetchVaultBlob(resolvedKey, idToken);
-        if (seq !== navigationSeq) return;
-        html = await blob.text();
-      } catch (err) {
-        if (seq !== navigationSeq) return;
-        const { view } = ensureVaultShell();
-        if (view) {
-          view.innerHTML = `<section class="portal-empty-state"><h2>Unable to open page</h2><p>${String(err?.message || 'Route not found.')}</p></section>`;
-        }
-        restoreHeaderIfClobbered();
-        return;
-      }
-
-      currentRoutePath = resolvedKey;
-
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      doc.body.classList.remove('auth-checking');
-      deferVaultImages(doc.body, currentRoutePath);
-
-      const { header, view, footer } = ensureVaultShell();
-      const incomingHeader = doc.body.querySelector('header, .portal-topbar, #header-container');
-      const incomingFooter = doc.body.querySelector('footer, .portal-right-footer, #footer-container');
-
-      if (incomingHeader?.innerHTML.trim()) {
-        if (!sessionHeaderSnapshot || currentRoutePath === 'main/home.html') {
-          sessionHeaderSnapshot = incomingHeader.innerHTML;
-        }
-        if (header) header.innerHTML = sessionHeaderSnapshot;
-        incomingHeader.remove();
-      } else if (header && sessionHeaderSnapshot) {
-        header.innerHTML = sessionHeaderSnapshot;
-      }
-
-      if (incomingFooter?.innerHTML.trim() && footer) {
-        footer.innerHTML = incomingFooter.innerHTML;
-        incomingFooter.remove();
-      }
-
-      const routeScripts = Array.from(doc.body.querySelectorAll('script'));
-      routeScripts.forEach((s) => s.remove());
-      view.replaceChildren(...doc.body.childNodes);
-
-      if (!coreScriptsLoaded) {
-        for (const relScript of ['global/portal-shell.js', 'global/includes.js', 'global/restrictions.js']) {
-          try {
-            const blob = await fetchVaultBlob(relScript, idToken);
-            if (seq !== navigationSeq) return;
-            const code = await blob.text();
-            if (relScript === 'global/includes.js') includesSourceCache = code;
-            const s = document.createElement('script');
-            s.textContent = code;
-            document.head.appendChild(s);
-          } catch (_e) {
-            // Optional core script
-          }
-        }
-        coreScriptsLoaded = true;
-      }
-
-      for (const oldScript of routeScripts) {
-        if (oldScript.getAttribute('src') || !oldScript.textContent.trim()) continue;
-        const s = document.createElement('script');
-        if (oldScript.type === 'module') s.type = 'module';
-        s.textContent = oldScript.textContent;
-        document.head.appendChild(s);
-      }
-
-      await rehydrateSharedIncludes(idToken);
-      restoreHeaderIfClobbered();
-      sanitizeSearchLinks(document.body);
-      deferVaultImages(document.body, currentRoutePath);
-      if (currentRoutePath === 'main/home.html' && typeof window.forceRenderHomeHub === 'function') {
-        window.forceRenderHomeHub();
-      }
-      deferVaultImages(document.body, currentRoutePath);
-      await hydrateVaultImages(document.body, idToken);
-      sanitizeSearchLinks(document.body);
-      restoreHeaderIfClobbered();
-
-      if (seq === navigationSeq && header?.innerHTML.trim() && currentRoutePath === 'main/home.html') {
-        sessionHeaderSnapshot = header.innerHTML;
-      }
-    }
-
-    function initLoginController() {
-      const form = document.getElementById('loginForm');
-      const emailInput = document.getElementById('loginEmail');
-      const passwordInput = document.getElementById('loginPassword');
-      const errorEl = document.getElementById('loginError');
-      const submitBtn = document.getElementById('loginSubmitBtn');
-      if (!form || !emailInput || !passwordInput || !submitBtn || form.dataset.bound === '1') return;
-      form.dataset.bound = '1';
-
+    if (form && emailInput && passwordInput && submitBtn) {
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (errorEl) errorEl.style.display = 'none';
         submitBtn.disabled = true;
         submitBtn.textContent = 'Signing in...';
         try {
-          const authApi = await loadFirebaseAuthApi();
-          const auth = await authApi.signInWithCredentials(emailInput.value, passwordInput.value);
-          const token = auth?.idToken || (await authApi.getCurrentIdToken(false)) || '';
-          authApi.notifyHostAuthSuccess?.('/main/index.html');
+          const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
+          const idToken = authResult?.idToken || (await getCurrentIdToken(true));
+
+          const sessionRes = await fetch('/api/session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ idToken })
+          });
+          const sessionData = await sessionRes.json().catch(() => ({}));
+          if (!sessionRes.ok) {
+            throw new Error(sessionData.error || 'Your account is pending approval.');
+          }
+
           window.__LLHLoginModal?.close();
-          await mountVaultRoute('main/home.html', token);
+          window.location.replace('/main/home.html');
         } catch (err) {
           if (errorEl) {
             errorEl.textContent = formatAuthErrorMessage(err);
@@ -830,16 +262,6 @@
           submitBtn.textContent = 'Sign In';
         }
       });
-    }
-
-    loadFirebaseAuthApi().catch((err) => {
-      console.warn('[LLH] Firebase auth module failed to preload:', err);
-    });
-
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initLoginController, { once: true });
-    } else {
-      initLoginController();
     }
   </script>
 </body>
