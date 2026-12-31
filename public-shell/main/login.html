@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sign In — Language Learning Hub</title>
-  <link rel="stylesheet" href="../global/index-styles.css" />
+  <link rel="stylesheet" href="/global/index-styles.css" />
   <style>
     body {
       margin: 0;
@@ -31,7 +31,7 @@
   <main class="login-card">
     <h1 style="margin: 0 0 8px; font-size: 1.4rem;">Sign In</h1>
     <p style="margin: 0 0 18px; color: #525660; font-size: 0.95rem;">
-      Authenticate to unlock your private lessons in Language Learning Hub.
+      Authenticate with your approved account to unlock Language Learning Hub.
     </p>
     <form id="loginForm" method="post" action="javascript:void(0)" novalidate style="display: grid; gap: 12px;">
       <label style="display: grid; gap: 4px; font-size: 0.9rem; font-weight: 600;">
@@ -62,10 +62,7 @@
   </main>
 
   <script type="module">
-    import {
-      signInWithCredentials,
-      notifyHostAuthSuccess
-    } from '../global/firebase-init.js';
+    import { signInWithCredentials, getCurrentIdToken } from '/global/firebase-init.js';
 
     const form = document.getElementById('loginForm');
     const emailInput = document.getElementById('loginEmail');
@@ -88,25 +85,13 @@
       return raw || 'Sign in failed. Please check your email and password.';
     }
 
-    function normalizeRedirectTarget(rawTarget) {
-      if (!rawTarget || typeof rawTarget !== 'string') {
-        return '/main/index.html';
+    function getSafeNextPath() {
+      const params = new URLSearchParams(window.location.search);
+      const nextRaw = params.get('next') || '/main/home.html';
+      if (!nextRaw.startsWith('/') || nextRaw.startsWith('//') || nextRaw.startsWith('/login.html')) {
+        return '/main/home.html';
       }
-      if (rawTarget === '/login.html' || rawTarget === '/main/login.html') {
-        return '/main/index.html';
-      }
-      if (rawTarget.startsWith('http://') || rawTarget.startsWith('https://')) {
-        try {
-          const parsed = new URL(rawTarget);
-          if (parsed.origin !== window.location.origin) {
-            return '/main/index.html';
-          }
-          return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-        } catch {
-          return '/main/index.html';
-        }
-      }
-      return rawTarget.startsWith('/') ? rawTarget : `/main/${rawTarget}`;
+      return nextRaw;
     }
 
     form.addEventListener('submit', async (event) => {
@@ -117,10 +102,22 @@
       submitBtn.textContent = 'Signing in...';
 
       try {
-        const { redirectTo } = await signInWithCredentials(emailInput.value, passwordInput.value);
-        const safeTarget = normalizeRedirectTarget(redirectTo);
-        notifyHostAuthSuccess(safeTarget);
-        window.location.replace(safeTarget);
+        const authResult = await signInWithCredentials(emailInput.value, passwordInput.value);
+        const idToken = authResult?.idToken || (await getCurrentIdToken(true));
+
+        const sessionRes = await fetch('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ idToken })
+        });
+
+        const sessionData = await sessionRes.json().catch(() => ({}));
+        if (!sessionRes.ok) {
+          throw new Error(sessionData.error || 'Your account is pending approval.');
+        }
+
+        window.location.replace(getSafeNextPath());
       } catch (err) {
         console.error('Login error:', err);
         errorEl.textContent = formatAuthErrorMessage(err);
